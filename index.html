@@ -290,6 +290,65 @@ body.bg-ste .slot:not(.u){background:rgba(10,14,8,.4)}
 .card .c.free{background:#2e9b4f;color:#fff;box-shadow:0 0 6px #4dff88}
 /* ---- ปรับการ์ดให้ขนาดเท่ากันทุกใบ: ทุกใบใช้ origin/size/position ชุดเดียวกัน ---- */
 .slot.u.art,.card.art{background-origin:border-box;background-clip:border-box;background-position:center;background-size:100% 100%;background-repeat:no-repeat;border-width:1px}
+
+/* RESPONSIVE LAYOUT — PC / TABLET / MOBILE */
+html{min-height:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{min-height:100%;min-height:100dvh}
+#app{width:100%;max-width:100%;min-height:100%;min-height:100dvh;height:auto;margin-inline:auto;padding:max(6px,env(safe-area-inset-top)) max(6px,env(safe-area-inset-right)) max(6px,env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));overflow-x:hidden;overscroll-behavior-y:contain}
+.row{width:100%;grid-template-columns:repeat(5,minmax(0,1fr));gap:clamp(3px,.7vw,8px)}
+.slot{width:100%;font-size:clamp(8px,1vw,12px);overflow:hidden}
+.slot .s{font-size:clamp(9px,1vw,12px)}.slot .m{font-size:clamp(8px,.8vw,10px)}
+#hand{width:100%;min-width:0;gap:clamp(4px,.65vw,8px);padding:14px 5px 7px;overscroll-behavior-x:contain;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:var(--gold2) transparent}
+#hand .card{flex:0 0 76px;width:76px;height:128px;scroll-snap-align:start;touch-action:pan-x}
+#info{width:100%;max-height:min(18vh,150px);min-height:44px;font-size:13px}
+#ctl{width:100%;min-width:0;gap:clamp(4px,.7vw,8px)}
+#ctl button,button{min-height:42px;touch-action:manipulation}
+#deck{flex-shrink:0}
+#ov,#ew{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}
+#ew .bx{max-height:calc(100dvh - 32px);overflow-y:auto}
+@media(max-width:420px){
+ html,body{font-size:12px}#app{gap:4px;padding-inline:4px}
+ .bar{gap:4px;padding:5px 6px;font-size:11px}.row{gap:3px}
+ .slot{padding:2px;border-radius:4px;font-size:8px}.slot .s{font-size:9px}.slot .m{font-size:7px}
+ #mid{padding:5px 3px;font-size:11px}
+ #hand .card{flex-basis:72px;width:72px;height:122px;font-size:9px}
+ #hand .card .c{width:18px;height:18px;line-height:18px;font-size:10px}
+ #info{font-size:12px;padding:6px;max-height:17vh}
+ #ctl{gap:4px}#ctl button{min-width:0;padding:9px 5px;font-size:11px;overflow-wrap:anywhere}
+ #deck{flex-basis:32px;width:32px;height:46px;margin-left:1px}
+ #mute{padding:8px 7px!important;min-width:36px}#tgbar{font-size:11px}
+}
+@media(min-width:600px) and (max-width:899px){
+ #app{padding:8px;gap:6px}.row{gap:6px}.slot{padding:4px;font-size:10px}
+ #hand .card{flex-basis:86px;width:86px;height:145px}#info{max-height:130px}
+}
+@media(min-width:900px){
+ #app{max-width:1500px;padding:12px clamp(12px,2vw,28px);gap:8px}
+ .bar{padding:8px 12px;gap:10px;font-size:14px}
+ .row{gap:clamp(8px,1vw,14px)}
+ .slot{padding:clamp(5px,.65vw,9px);border-radius:9px;font-size:clamp(11px,.9vw,14px)}
+ .slot .s{font-size:clamp(12px,.95vw,15px)}.slot .m{font-size:clamp(10px,.8vw,12px)}
+ #mid{padding:10px;font-size:15px}
+ #hand{gap:9px;padding:18px 8px 9px}
+ #hand .card{flex:0 0 clamp(90px,7.4vw,116px);width:clamp(90px,7.4vw,116px);height:auto;aspect-ratio:965/1630;border-radius:9px;font-size:clamp(10px,.85vw,13px);scroll-snap-align:start}
+ #hand .card .c{width:clamp(21px,1.8vw,27px);height:clamp(21px,1.8vw,27px);line-height:clamp(21px,1.8vw,27px);font-size:13px}
+ #info{max-height:150px;padding:9px 12px;font-size:14px}
+ #ctl{gap:10px}#ctl button{min-height:46px;padding:11px 16px;font-size:14px}
+ #deck{flex-basis:48px;width:48px;height:64px}#mute{min-width:48px}
+ #log{max-height:110px;font-size:12px}#ew .bx{max-width:420px}
+}
+@media(min-width:900px) and (max-height:800px){
+ #app{gap:5px;padding-block:6px}.bar{padding-block:5px}
+ #mid{padding-block:5px}#hand{padding-top:12px}#info{max-height:90px}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #app{padding-block:4px;gap:3px}.bar{padding-block:3px}
+ #mid{padding:3px}#hand{padding-block:8px 3px}
+ #hand .card{flex-basis:64px;width:64px;height:108px}
+ #info{max-height:68px;min-height:34px}
+ #ctl button{min-height:36px;padding-block:6px}
+}
+
 </style></head><body>
 <div id="app">
 <div class="bar" id="eb"></div><div class="cbrow" id="cbE"></div>
@@ -307,4 +366,4 @@ body.bg-ste .slot:not(.u){background:rgba(10,14,8,.4)}
 <script src="cards.js"></script>
 <script src="synergy.js"></script>
 <script src="game.js"></script>
-<script src="mh-ui.js?v=20261128-settings-clean"></script></body></html>
+<script src="mh-ui.js?v=20261129-ui-sfx"></script></body></html>
