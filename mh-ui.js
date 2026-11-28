@@ -123,7 +123,7 @@ async function initFirebaseAuth() {
       AUTH.synced = false; AUTH.syncErr = '';
       renderTop(); updateGate();
       if (user) { stopLiveInvites(); cloudAttach(user); listenLiveInvites(); }
-      else { stopLiveInvites(); cleanupLive(false); if (modalEl && modalEl.classList.contains('on')) openModal(authHTML()); }
+      else { stopLiveInvites(); cleanupLive(false); if (modalEl && modalEl.classList.contains('on')) closeModal(); }
     });
   } catch (e) {
     AUTH.ready = true;
@@ -154,7 +154,7 @@ async function googleLogin() {
       if (c.includes('popup-blocked') || c.includes('operation-not-supported')) await signInWithRedirect(AUTH.auth, provider);
       else if (!c.includes('popup-closed') && !c.includes('cancelled')) throw e;
     }
-  } catch (e) { AUTH.error = authErrorText(e); updateGate(); openModal(authHTML()); }
+  } catch (e) { AUTH.error = authErrorText(e); updateGate(); toast(AUTH.error); }
 }
 async function googleLogout() {
   if (!AUTH.auth) return;
@@ -162,7 +162,7 @@ async function googleLogout() {
     const { signOut } = await import('https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js');
     await signOut(AUTH.auth);
     toast('ออกจากระบบแล้ว');
-  } catch (e) { AUTH.error = authErrorText(e); openModal(authHTML()); }
+  } catch (e) { AUTH.error = authErrorText(e); updateGate(); toast(AUTH.error); }
 }
 /* ---- LOGIN GATE: ต้องล็อกอิน Google และโหลดข้อมูลจากคลาวด์ก่อนเข้าเกม ---- */
 function buildGate() {
@@ -243,29 +243,8 @@ async function cloudAttach(user) {
     AUTH.syncErr = authErrorText(e); AUTH.synced = false; console.warn('[MHUI] cloud load failed', e);
     toast('โหลดข้อมูลจากคลาวด์ไม่สำเร็จ'); updateGate();
   }
-  if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
+  if (modalEl && modalEl.classList.contains('on')) openModal(settingsHTML());
 }
-/* อีเมลเต็มในหน้าจอ Android อาจถูกตรวจจับเป็นลิงก์ แล้วกดแล้วเด้งไป Gmail — แสดงแบบปิดบางส่วนแทน */
-function maskEmail(e) {
-  if (!e) return '';
-  const i = String(e).indexOf('@'); if (i < 1) return '•••';
-  return e.slice(0, Math.min(3, i)) + '•••@' + e.slice(i + 1, i + 2) + '•••';
-}
-function authHTML() {
-  const u = AUTH.user;
-  const configured = firebaseConfigured() && !!AUTH.auth;
-  return `<div class="mx-mh"><h3>🔐 บัญชีผู้เล่น</h3><button class="mx-x" data-act="close">✕</button></div>
-    ${u ? `<div class="mx-auth-profile">${profileAvatarHTML(S.avatar, 'mx-avatar mx-auth-avatar')}<div><b>${esc(S.name || u.displayName || 'ผู้เล่น')}</b><small>${esc(maskEmail(u.email))}</small><small>รหัสผู้เล่น: ${esc(u.uid)}</small></div></div>
-      <p class="mx-dim-t">${AUTH.synced ? `☁ ข้อมูลเกมซิงก์กับคลาวด์แล้ว${AUTH.lastSync ? ' · ล่าสุด ' + new Date(AUTH.lastSync).toLocaleTimeString('th-TH') : ''} — เปลี่ยนเครื่องแล้วล็อกอินบัญชีเดิมได้เลย` : 'กำลังเชื่อมข้อมูลกับคลาวด์…'}</p>
-      ${AUTH.syncErr ? `<p class="mx-auth-error">${esc(AUTH.syncErr)}</p>` : ''}
-      <div class="mx-row"><button class="mx-btn alt" data-act="cloudsync">☁ ซิงก์ตอนนี้</button><button class="mx-btn red" data-act="logout">ออกจากระบบ</button></div>` :
-      `<p class="mx-auth-intro">เข้าสู่ระบบด้วย Google เพื่อเซฟข้อมูลบนคลาวด์ (ย้ายเครื่องได้) และรับของไอดีใหม่: ตั๋วสุ่ม + ตู้ผู้เล่นใหม่ — ไอดีใหม่เริ่มต้นด้วยคลังการ์ดว่าง</p>
-      ${IN_APP_BROWSER ? '<div class="mx-auth-warn">⚠ ตอนนี้เปิดเกมในเบราว์เซอร์ของแอปแชต ล็อกอิน Google ไม่ได้<br>กดเมนู ⋯ มุมบน แล้วเลือก <b>เปิดในเบราว์เซอร์</b> (Chrome/Safari)</div>' : ''}
-      ${configured ? `<button class="mx-btn mx-google" data-act="login">🌐 เข้าสู่ระบบด้วย Google</button>` : `<div class="mx-auth-warn">ยังไม่ได้เชื่อม Firebase โปรเจกต์ของเกม<br>1. สร้างโปรเจกต์ Firebase และเพิ่ม Web App<br>2. เปิด Google ใน Authentication → Sign-in method<br>3. ใส่ค่า Firebase Config ในไฟล์ mh-ui.js ตามคู่มือ FIREBASE_SETUP.txt</div>`}
-      ${AUTH.error ? `<p class="mx-auth-error">${esc(AUTH.error)}</p>` : ''}
-      <p class="mx-dim-t">ต้องล็อกอินด้วย Google จึงจะเข้าเกมได้</p>`}`;
-}
-
 /* ข้อความในหน้าต่างกฎ — แก้คำได้ที่นี่ */
 const DECK_RULE_TEXT = () => {
   const d = CONFIG.deck, cp = d.copies;
@@ -763,12 +742,18 @@ function pickShowHTML() {
   return `<div class="mx-mh"><h3>เลือกมอนสเตอร์ตั้งโชว์</h3><button class="mx-x" data-act="close">✕</button></div>
     <div class="mx-grid">${ks.map(k => `<div class="mx-tile" data-act="setshow" data-k="${k}">${cardHTML(k)}</div>`).join('')}</div>`;
 }
+function maskEmail(e) {
+  if (!e) return '';
+  const i = String(e).indexOf('@'); if (i < 1) return '•••';
+  return String(e).slice(0, Math.min(3, i)) + '•••@' + String(e).slice(i + 1, i + 2) + '•••';
+}
 function settingsHTML() {
   return `<div class="mx-mh"><h3>⚙ ตั้งค่าโปรไฟล์</h3><button class="mx-x" data-act="close">✕</button></div>
     <div class="mx-profile-current">${profileAvatarHTML(S.avatar, 'mx-avatar mx-avatar-large')}<div><b>รูปโปรไฟล์ปัจจุบัน</b><small>เลือกรูปที่ต้องการใช้</small></div></div>
     <div class="mx-avatar-grid">${PROFILE_AVATARS.map(id => `<button class="mx-avatar-option ${profileAvatar(S.avatar) === id ? 'on' : ''}" data-act="pickavatar" data-avatar="${id}" aria-label="เลือกรูปโปรไฟล์ ${id}">${profileAvatarHTML(id, 'mx-avatar')}<span>${profileAvatar(S.avatar) === id ? '✓ เลือกอยู่' : 'เลือก'}</span></button>`).join('')}</div>
     <label class="mx-fld">ชื่อผู้เล่น<input id="mx-name" maxlength="16" value="${esc(S.name)}"></label>
-    <div class="mx-row"><button class="mx-btn" data-act="savesettings">บันทึกชื่อ</button></div>`;
+    <div class="mx-row"><button class="mx-btn" data-act="savesettings">บันทึกชื่อ</button></div>
+    ${AUTH.user ? `<section class="mx-panel mx-profile-account"><h3>☁ บัญชี Google</h3><small>${esc(maskEmail(AUTH.user.email))} · ${AUTH.synced ? 'ซิงก์ข้อมูลแล้ว' : 'กำลังเชื่อมข้อมูล'}</small>${AUTH.syncErr ? `<p class="mx-auth-error">${esc(AUTH.syncErr)}</p>` : ''}<div class="mx-row"><button class="mx-btn alt" data-act="cloudsync">☁ ซิงก์ตอนนี้</button><button class="mx-btn red" data-act="logout">ออกจากระบบ</button></div></section>` : ''}`;
 }
 
 /* =====================================================================
@@ -848,10 +833,8 @@ const PAGES = { lobby: lobbyHTML, daily: dailyHTML, deck: deckHTML, gacha: gacha
 const NAV = [['lobby', '🏠', 'ล็อบบี้'], ['daily', '🎁', 'รายวัน'], ['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่ม'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลัง'], ['combos', '🔗', 'คอมโบ'], ['rules', '❓', 'คู่มือ']];
 
 function renderTop() {
-  const u = AUTH.user;
   topEl.innerHTML = `<button class="mx-profile-top" data-act="settings" aria-label="ตั้งค่ารูปโปรไฟล์">${profileAvatarHTML(S.avatar, 'mx-avatar mx-avatar-top')}<span class="mx-name">${esc(S.name)}</span></button>
     <div class="mx-res"><span title="เหรียญทอง">🪙 ${fmt(S.gold)}</span><span title="เพชร">💎 ${fmt(S.gems)}</span><span title="ตั๋วสุ่ม">🎫 ${fmt(S.tickets)}</span></div>
-    <button class="mx-auth-pill ${u ? 'signed' : ''}" data-act="auth">${u ? '✓ Google' : '🔐 ล็อกอิน'}</button>
     <button class="mx-gear" data-act="settings" aria-label="ตั้งค่า">⚙</button>`;
 }
 function renderNav() {
@@ -1253,10 +1236,9 @@ function act(a, d, el) {
     case 'setshow': S.showcase = d.k; save(); closeModal(); renderView(true); break;
     case 'settings': openModal(settingsHTML()); break;
     case 'pickavatar': { const id = Number(d.avatar); if (!PROFILE_AVATARS.includes(id)) break; S.avatar = id; save(); openModal(settingsHTML()); renderTop(); toast('เปลี่ยนรูปโปรไฟล์แล้ว'); break; }
-    case 'auth': openModal(authHTML()); break;
     case 'login': googleLogin(); break;
     case 'logout': googleLogout(); break;
-    case 'cloudsync': cloudWrite().then(ok => { toast(ok ? '☁ ซิงก์แล้ว' : 'ซิงก์ไม่สำเร็จ'); if (modalEl && modalEl.classList.contains('on')) openModal(authHTML()); }); break;
+    case 'cloudsync': cloudWrite().then(ok => { toast(ok ? '☁ ซิงก์แล้ว' : 'ซิงก์ไม่สำเร็จ'); if (modalEl && modalEl.classList.contains('on')) openModal(settingsHTML()); }); break;
     case 'savesettings': {
       const nm = ($('#mx-name', root).value || '').trim(); if (nm) S.name = nm.slice(0, 16);
       save(); renderTop(); closeModal(); toast('บันทึกแล้ว'); break; }
@@ -1286,25 +1268,19 @@ const CSS = `
 .mx-profile-current{display:flex;align-items:center;gap:12px;padding:10px;background:#0005;border:1px solid #7a622688;border-radius:10px;margin:8px 0 12px}
 .mx-profile-current div{display:flex;flex-direction:column;gap:4px}
 .mx-profile-current small{opacity:.7}
+.mx-profile-account{margin-top:14px}
+.mx-profile-account>small{display:block;opacity:.75;margin:4px 0 10px}
 .mx-avatar-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
 #mhx .mx-avatar-option{display:flex;flex-direction:column;align-items:center;gap:5px;padding:8px 3px;border:1px solid #7a622688;border-radius:10px;background:#0005;min-width:0}
 #mhx .mx-avatar-option .mx-avatar{width:100%;max-width:74px;aspect-ratio:1}
 #mhx .mx-avatar-option span{font-size:10px;opacity:.8}
 #mhx .mx-avatar-option.on{border:2px solid #f0cf72;background:#c9a24b22;box-shadow:0 0 12px #c9a24b55}
-#mhx .mx-auth-avatar{width:56px;height:56px}
 #mhx .mx-friend-avatar{width:38px;height:38px}
 .mx-res{display:flex;gap:10px;margin-left:auto;font-weight:700;font-size:13px}
 .mx-res span{background:#0008;border:1px solid #7a622688;border-radius:12px;padding:2px 8px;white-space:nowrap}
 .mx-gear{font-size:20px!important;color:#c9a24b!important}
-#mhx .mx-auth-pill{padding:5px 8px;border:1px solid #c9a24b;border-radius:14px;background:#0007;color:#f0cf72;font-size:11px;font-weight:800;white-space:nowrap}
-#mhx .mx-auth-pill.signed{border-color:#6eaa70;color:#a7e5a2}
-.mx-auth-intro{font-size:13px;line-height:1.65;margin:4px 0 12px!important}
 .mx-auth-warn{padding:10px;border:1px solid #a87935;border-radius:8px;background:#352512;color:#f5d69a;font-size:12px;line-height:1.7;margin:10px 0}
 .mx-auth-error{color:#ff9c8b;font-size:12px;margin-top:10px!important;overflow-wrap:anywhere}
-.mx-auth-profile{display:flex;align-items:center;gap:12px;padding:10px;background:#0005;border:1px solid #6eaa7066;border-radius:10px;margin-bottom:10px}
-.mx-auth-profile img,.mx-auth-profile>span{width:48px;height:48px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#27321e;font-size:24px}
-.mx-auth-profile div{min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
-.mx-auth-profile small{font-size:11px}
 #mhx .mx-google{width:100%;margin:8px 0 10px;background:linear-gradient(#f4f0e8,#d8d0c1);color:#202018}
 /* view */
 #mx-view{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
