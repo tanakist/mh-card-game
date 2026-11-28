@@ -1,0 +1,1214 @@
+/* =====================================================================
+   mh-ui.js  —  โครงสร้าง UI หลักของ MH TCG (ไฟล์แยก ไม่แก้/ไม่ทับโค้ดเดิม)
+
+   วิธีติดตั้ง: เพิ่มบรรทัดนี้ใน index.html "ต่อจาก" game.js
+       <script src="cards.js"></script>
+       <script src="synergy.js"></script>
+       <script src="game.js"></script>
+       <script src="mh-ui.js"></script>      <-- เพิ่มบรรทัดนี้
+
+   ไฟล์นี้ "อ่านอย่างเดียว" จากระบบเดิม:
+     CARDS (cards.js) · TT/ET/CT/CE/EI/RN/EN/CIC/ADV (synergy.js) · startGame/mkDeck (game.js)
+   และใช้คลาสภาพการ์ดเดิมของเกม (.card.art.art-<key>) จึงได้ภาพเดียวกับในเกมทุกใบ
+
+   จุดเชื่อมกับเกม (ทั้งหมดอยู่ท้ายไฟล์ ส่วน 9):
+     1) ปุ่ม "ออกล่า" เรียก startGame() เดิม
+     2) ใส่ปุ่ม "กลับล็อบบี้" ในหน้าจอจบเกม (#ov)
+     3) (เลือกได้) ให้เกมใช้เด็คที่จัดไว้แทน mkDeck() เดิม — ปิดได้ที่ CONFIG.applyDeckToGame
+        ถ้าเด็คไม่ครบ/ผิดกฎ จะใช้เด็คมาตรฐานของเกมเหมือนเดิมเสมอ
+   ระบบเหรียญ/เพชร/กาชา/คลังการ์ดเป็นข้อมูลในเครื่อง (localStorage) — ยังไม่มีเซิร์ฟเวอร์
+   ===================================================================== */
+(function () {
+'use strict';
+
+if (typeof CARDS === 'undefined') { console.error('[MHUI] ต้องโหลด cards.js ก่อน mh-ui.js'); return; }
+
+/* =====================================================================
+   1. CONFIG — ปรับตัวเลข/กฎได้ที่นี่ที่เดียว
+   ===================================================================== */
+const CONFIG = {
+  saveKey: 'mhui.save.v1',
+  applyDeckToGame: true,          // เกมใช้เด็คที่ผู้เล่นจัดไว้เสมอ (เด็คไม่ครบ/ผิดกฎ = เข้าเกมไม่ได้)
+  deck: {
+    size: 40,                     // จำนวนการ์ดในเด็ค (ต้องครบพอดี)
+    copies: { common: 3, rare: 3, epic: 2, apex: 1, disaster: 1, item: 3, field: 2 }, // โควตาการ์ดซ้ำต่อใบ
+    maxApex: 4,                   // Apex รวมกันได้ไม่เกิน (ในเด็ค)
+    maxDisaster: 1                // Disaster รวมกันได้ไม่เกิน (ในเด็ค)
+  },
+  start: { name: 'นักล่า', gold: 500, gems: 3000, tickets: 50 },   // ทรัพยากรตอนเริ่มเล่นครั้งแรก
+  battle: {
+    defaultLevel: 'normal',
+    // ระดับความยาก VS AI — ปรับตัวเลขได้ที่นี่
+    //  aiMax = ระดับยูนิตสูงสุดที่ AI ลงได้ (เลือด/Cost ของ AI เท่าผู้เล่น ไม่ปรับ)
+    //  win/lose = รางวัลเมื่อชนะ/แพ้ (แพ้ได้น้อยกว่าชนะ) · ยอมแพ้ = surrender (ไม่ได้อะไรเลย)
+    levels: {
+      easy:   { name: 'ง่าย',    icon: '🌱', desc: 'AI ลงยูนิตได้ถึงระดับ Epic เท่านั้น',          aiMax: 'epic',     win: { gold: 100, gems: 60 },  lose: { gold: 20, gems: 10 } },
+      normal: { name: 'ปานกลาง', icon: '⚔',  desc: 'AI เริ่มลงยูนิตระดับ Apex ได้',                 aiMax: 'apex',     win: { gold: 220, gems: 150 }, lose: { gold: 20, gems: 10 } },
+      hard:   { name: 'ยาก',     icon: '🔥', desc: 'AI ลงยูนิตระดับสูงสุด (Disaster) ได้',          aiMax: 'disaster', win: { gold: 450, gems: 300 }, lose: { gold: 20, gems: 10 } }
+    },
+    surrender: { gold: 0, gems: 0 },                 // ยอมแพ้ = ไม่ได้รางวัล
+    surrenderBtnCss: 'top:calc(8px + env(safe-area-inset-top,0px));right:8px'   // ตำแหน่งปุ่มยอมแพ้ในเกม (ย้ายได้)
+  },
+  newbie: { pity: 50 },   // ตู้ผู้เล่นใหม่ (เฉพาะไอดีใหม่) การันตี Apex/Disaster ภายใน N ครั้ง · ปิดตู้เมื่อได้ Apex ขึ้นไป · ตั๋วเริ่มต้นดูที่ start.tickets
+  shop: {
+    slots: 5,                 // จำนวนการ์ดต่อวัน
+    apexChance: 0.3,          // โอกาสที่แต่ละช่อง (ที่ไม่ใช่ช่อง Disaster) จะเป็น Apex แทน Epic
+    disasterChance: 0.2,      // โอกาสที่วันนั้นจะมี Disaster วางขาย (มีได้ไม่เกิน 1 ใบ/วัน)
+    prices: { epic: 2000, apex: 8000, disaster: 25000 }   // ราคา (เหรียญทอง) ตามระดับความหายาก
+  },
+  gacha: {
+    // เรทออกต่อ 1 ครั้ง (รวม 100) — ไอเทมนับเป็น Common, สถานที่นับเป็น Rare
+    rates: { common: 52, rare: 30, epic: 12, apex: 5, disaster: 1 },
+    pity: { at: 500 },             // ครบ N ครั้งโดยไม่ได้ Apex/Disaster = ครั้งถัดไปการันตี
+    tenGuarantee: 'rare',         // สุ่ม 10 ครั้งการันตีอย่างน้อยระดับนี้ 1 ใบ
+    cost: { one: { ticket: 1, gems: 160 }, ten: { ticket: 10, gems: 1500 } },  // ใช้ตั๋วก่อน ไม่พอใช้เพชร
+    dupeGold: { common: 10, rare: 30, epic: 80, apex: 250, disaster: 600 },    // ได้ซ้ำเกินโควตา → แปลงเป็นเหรียญ
+    featured: [],                                                              // การ์ดไฮไลต์ — ว่างไว้ = ไม่มีใบไหนเรทพิเศษ (ใส่คีย์การ์ดเช่น ['fat'] เพื่อเปิดใช้)
+    featuredBoost: 0.5,           // โอกาสที่ Apex/Disaster จะเป็นใบไฮไลต์ (ถ้ามีในระดับนั้น)
+    bannerShow: ['kus', 'fat', 'ala'],   // การ์ดโชว์หน้าตู้ปกติ (แค่ภาพประกอบ ไม่มีผลกับเรท)
+    banners: [],   // ตู้ธาตุที่เปิดให้สุ่ม — ว่าง = มีตู้ปกติตู้เดียว · เปิดแยกทีหลังได้เช่น ['f','t','w','i','d']
+    lowTierMax: 'epic'            // ในตู้ธาตุ: ยูนิตธาตุอื่นยังออกได้ตั้งแต่ระดับนี้ลงไป (Apex/Disaster ออกเฉพาะธาตุของตู้)
+  },
+  // การ์ดที่ไม่นับเป็นการ์ดในคลัง (โทเคน/ร่างเปลี่ยน/การ์ดที่เกมสร้างเอง)
+  isHidden: c => !c || c.token || c.base || c.malQurio || c.rotten ||
+    c.personal || c.own || c.private ||                              // การ์ดส่วนตัวของมอนสเตอร์ (ไม่อยู่ในเด็ค/คลัง/กาชา)
+    (c.k === 'f' && /ishvalda/i.test(c.n || ''))                     // สถานที่ส่วนตัวของ Shara Ishvalda (Shara Ishvalda Arena)
+};
+
+/* =====================================================================
+   GOOGLE LOGIN — ใส่ค่าจาก Firebase Console ในส่วนนี้ก่อนใช้งานจริง
+   Firebase Web config เป็นค่าระบุโปรเจกต์ ไม่ใช่ service-account/private key
+   ===================================================================== */
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyCw33xZM7gvVLu15WN9noALdF3V-txf8gs',
+  authDomain: 'mh-card-game-e2f08.firebaseapp.com',
+  projectId: 'mh-card-game-e2f08',
+  storageBucket: 'mh-card-game-e2f08.firebasestorage.app',
+  messagingSenderId: '297091686518',
+  appId: '1:297091686518:web:3f66e2b98552e6872b7f57'
+};
+const AUTH = { app: null, auth: null, db: null, fs: null, user: null, ready: false, error: '', synced: false, syncErr: '', lastSync: 0 };
+function firebaseConfigured() {
+  return !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.appId &&
+    !/ใส่_|YOUR_|<|>/.test(Object.values(FIREBASE_CONFIG).join(' ')));
+}
+async function initFirebaseAuth() {
+  if (!firebaseConfigured()) { AUTH.ready = true; return; }
+  try {
+    const [appSDK, authSDK, fsSDK] = await Promise.all([
+      import('https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js'),
+      import('https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js'),
+      import('https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js')
+    ]);
+    AUTH.app = appSDK.initializeApp(FIREBASE_CONFIG);
+    AUTH.auth = authSDK.getAuth(AUTH.app);
+    AUTH.fs = fsSDK; AUTH.db = fsSDK.getFirestore(AUTH.app);
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') cloudPush(true); });
+    try { await authSDK.getRedirectResult(AUTH.auth); }
+    catch (e) { AUTH.error = authErrorText(e); }
+    authSDK.onAuthStateChanged(AUTH.auth, user => {
+      AUTH.user = user || null;
+      AUTH.ready = true;
+      AUTH.synced = false;
+      renderTop();
+      if (user) cloudAttach(user);
+      else if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
+    });
+  } catch (e) {
+    AUTH.ready = true;
+    AUTH.error = authErrorText(e);
+    console.error('[MHUI] Firebase init error', e);
+    renderTop();
+  }
+}
+function authErrorText(e) {
+  const code = e && e.code || '';
+  if (code.includes('unauthorized-domain')) return 'โดเมนของเกมยังไม่ได้เพิ่มใน Firebase Authorized domains';
+  if (code.includes('network')) return 'เชื่อมต่ออินเทอร์เน็ตไม่ได้';
+  if (code.includes('popup')) return 'การเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่';
+  return (e && e.message) ? String(e.message).slice(0, 180) : 'เกิดข้อผิดพลาดในการเชื่อมต่อ Firebase';
+}
+async function googleLogin() {
+  if (!firebaseConfigured() || !AUTH.auth) return toast('ยังไม่ได้ตั้งค่า Firebase — ดู FIREBASE_SETUP.txt');
+  try {
+    const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = await import('https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js');
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try { await signInWithPopup(AUTH.auth, provider); }          // popup ใช้ได้กับเกมที่โฮสต์บน GitHub Pages (redirect มักพังเมื่อโดเมนต่างจาก authDomain)
+    catch (e) {
+      const c = (e && e.code) || '';
+      if (c.includes('popup-blocked') || c.includes('operation-not-supported')) await signInWithRedirect(AUTH.auth, provider);
+      else if (!c.includes('popup-closed') && !c.includes('cancelled')) throw e;
+    }
+  } catch (e) { AUTH.error = authErrorText(e); openModal(authHTML()); }
+}
+async function googleLogout() {
+  if (!AUTH.auth) return;
+  try {
+    const { signOut } = await import('https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js');
+    await signOut(AUTH.auth);
+    toast('ออกจากระบบแล้ว');
+  } catch (e) { AUTH.error = authErrorText(e); openModal(authHTML()); }
+}
+/* ---- CLOUD SAVE (Firestore: players/{uid}) ---- */
+let cloudTimer = null;
+function cloudPush(now) {
+  if (!AUTH.synced || !AUTH.user || !AUTH.fs) return;
+  clearTimeout(cloudTimer);
+  cloudTimer = setTimeout(cloudWrite, now ? 0 : 2500);
+}
+async function cloudWrite() {
+  if (!AUTH.synced || !AUTH.user || !AUTH.fs) return false;
+  try {
+    await AUTH.fs.setDoc(AUTH.fs.doc(AUTH.db, 'players', AUTH.user.uid),
+      { save: JSON.stringify(S), name: AUTH.user.displayName || '', updatedAt: AUTH.fs.serverTimestamp() });
+    AUTH.lastSync = Date.now(); AUTH.syncErr = ''; return true;
+  } catch (e) { AUTH.syncErr = authErrorText(e); console.warn('[MHUI] cloud save failed', e); return false; }
+}
+async function cloudAttach(user) {
+  if (!AUTH.fs || !AUTH.db) return;
+  try {
+    const snap = await AUTH.fs.getDoc(AUTH.fs.doc(AUTH.db, 'players', user.uid));
+    let c = null;
+    if (snap.exists()) { try { c = JSON.parse(snap.data().save); } catch (e) {} }
+    try { const raw = localStorage.getItem(CONFIG.saveKey); if (raw && !localStorage.getItem(CONFIG.saveKey + '_backup')) localStorage.setItem(CONFIG.saveKey + '_backup', raw); } catch (e) {}   // กันเซฟเดิมในเครื่องหาย
+    if (c && c.v === 1) { S = c; }                                   // มีเซฟบนคลาวด์ → ใช้เซฟนั้น
+    else { S = defaultState(); S.deck = []; UI.gacha.banner = 'newbie'; }   // บัญชีใหม่ → เริ่มใหม่ (ตั๋วเริ่มต้น + ตู้ผู้เล่นใหม่ แจกครั้งเดียวต่อบัญชี)
+    normalizeS();
+    AUTH.synced = true;
+    await cloudWrite();
+    toast(c ? '☁ โหลดข้อมูลจากคลาวด์แล้ว' : '🎉 สร้างไอดีใหม่แล้ว รับตั๋วสุ่มเริ่มต้น!');
+    try { renderTop(); renderView(true); } catch (e) {}
+  } catch (e) {
+    AUTH.syncErr = authErrorText(e); AUTH.synced = false; console.warn('[MHUI] cloud load failed', e);
+    toast('ซิงก์คลาวด์ไม่สำเร็จ — ใช้ข้อมูลในเครื่องไปก่อน');
+  }
+  if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
+}
+function authHTML() {
+  const u = AUTH.user;
+  const configured = firebaseConfigured() && !!AUTH.auth;
+  return `<div class="mx-mh"><h3>🔐 บัญชีผู้เล่น</h3><button class="mx-x" data-act="close">✕</button></div>
+    ${u ? `<div class="mx-auth-profile">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : '<span>👤</span>'}<div><b>${esc(u.displayName || 'ผู้เล่น')}</b><small>${esc(u.email || '')}</small><small>รหัสผู้เล่น: ${esc(u.uid)}</small></div></div>
+      <p class="mx-dim-t">${AUTH.synced ? `☁ ข้อมูลเกมซิงก์กับคลาวด์แล้ว${AUTH.lastSync ? ' · ล่าสุด ' + new Date(AUTH.lastSync).toLocaleTimeString('th-TH') : ''} — เปลี่ยนเครื่องแล้วล็อกอินบัญชีเดิมได้เลย` : 'กำลังเชื่อมข้อมูลกับคลาวด์…'}</p>
+      ${AUTH.syncErr ? `<p class="mx-auth-error">${esc(AUTH.syncErr)}</p>` : ''}
+      <div class="mx-row"><button class="mx-btn alt" data-act="cloudsync">☁ ซิงก์ตอนนี้</button><button class="mx-btn red" data-act="logout">ออกจากระบบ</button></div>` :
+      `<p class="mx-auth-intro">เข้าสู่ระบบด้วย Google เพื่อเซฟข้อมูลบนคลาวด์ (ย้ายเครื่องได้) และรับของไอดีใหม่: ตั๋วสุ่ม + ตู้ผู้เล่นใหม่ — ไอดีใหม่เริ่มต้นด้วยคลังการ์ดว่าง</p>
+      ${configured ? `<button class="mx-btn mx-google" data-act="login">🌐 เข้าสู่ระบบด้วย Google</button>` : `<div class="mx-auth-warn">ยังไม่ได้เชื่อม Firebase โปรเจกต์ของเกม<br>1. สร้างโปรเจกต์ Firebase และเพิ่ม Web App<br>2. เปิด Google ใน Authentication → Sign-in method<br>3. ใส่ค่า Firebase Config ในไฟล์ mh-ui.js ตามคู่มือ FIREBASE_SETUP.txt</div>`}
+      ${AUTH.error ? `<p class="mx-auth-error">${esc(AUTH.error)}</p>` : ''}
+      <p class="mx-dim-t">ไม่ล็อกอินก็เล่นได้ แต่ข้อมูลจะอยู่ในเครื่องนี้เท่านั้น</p>`}`;
+}
+
+/* ข้อความในหน้าต่างกฎ — แก้คำได้ที่นี่ */
+const DECK_RULE_TEXT = () => {
+  const d = CONFIG.deck, cp = d.copies;
+  return [
+    ['📦 จำนวนการ์ด', `เด็คต้องมีการ์ด <b>${d.size} ใบพอดี</b> (ยูนิต + ไอเทม + สถานที่ รวมกัน)`],
+    ['🔁 โควตาการ์ดซ้ำ', `ใบเดียวกันใส่ได้สูงสุด: Common ${cp.common} · Rare ${cp.rare} · Epic ${cp.epic} · ไอเทม ${cp.item} · สถานที่ ${cp.field} · Apex ${cp.apex} · Disaster ${cp.disaster}`],
+    ['👑 ข้อจำกัด Apex', `ใส่ Apex รวมกันได้ไม่เกิน <b>${d.maxApex} ใบ</b> (ลงสนามที่ Cost 7)`],
+    ['☄ ข้อจำกัด Disaster', `ใส่ Disaster ได้ไม่เกิน <b>${d.maxDisaster} ใบ</b> (Cost 10 — ลงได้เร็วสุดเทิร์น 8 และถูกบล็อกถ้าศัตรูมีคอมโบน้ำ)`],
+    ['🃏 ต้องมีในคลัง', 'ใส่ได้เฉพาะการ์ดที่คุณมีในคลัง (ได้จากกาชา) และไม่เกินจำนวนที่ถือ'],
+    ['⚠ เด็คไม่ครบ/ผิดกฎ', 'ปุ่ม "ออกล่า" ยังกดได้ — เกมจะใช้เด็คมาตรฐานของเกมแทน']
+  ];
+};
+const HOWTO_TEXT = [
+  ['🎯 เป้าหมาย', 'ลด HP ผู้เล่นฝ่ายตรงข้ามจาก 500 ให้เหลือ 0 ก่อนที่ HP ของคุณจะหมด'],
+  ['🔄 ลำดับเทิร์น', 'เริ่มเทิร์น: จั่ว 1 ใบ → ได้ Cost ใหม่ = 2 + เลขเทิร์น (สูงสุด 10) → ได้ <b>3 AP</b> → ลงการ์ด / โจมตี / ย้ายตำแหน่ง → จบเทิร์น · เริ่มเกมมือ 4 ใบ ถือได้สูงสุด 8 ใบ · ผู้เล่นคนแรก <b>ห้ามโจมตีในเทิร์นแรกสุด</b>'],
+  ['💰 Cost กับ AP', '<b>Cost</b> ใช้จ่ายค่าลงการ์ด (รีเซ็ตทุกเทิร์น · ถ้าศัตรูมีคอมโบน้ำ เพดาน Cost ลดลง 3) · <b>AP</b> ใช้ทำการกระทำ: โจมตี 1 AP (2 AP ถ้าติดน้ำแข็ง) · ย้ายตำแหน่ง 1 AP · จั่วการ์ดเพิ่ม 1 AP · ยูนิตหนึ่งตัวโจมตีหรือย้ายได้อย่างใดอย่างหนึ่งต่อเทิร์น · การ์ดลงสนามไม่เสีย AP'],
+  ['🗺 สนาม', 'มี 5 ช่องต่อฝั่ง · แตะยูนิตของคุณแล้วแตะยูนิตศัตรูเพื่อโจมตี · ถ้าช่องตรงข้ามว่าง ยูนิตโจมตีผู้เล่นได้โดยตรง (1 AP)'],
+  ['🌍 การ์ดสถานที่', 'มีได้ใบเดียวในสนาม วางใบใหม่ทับใบเก่าได้ ผลบัฟ/ดีบัฟมีผลกับยูนิต <b>ทั้งสองฝั่ง</b>'],
+  ['🔗 คอมโบ', 'นับจาก "ชนิดการ์ดที่ไม่ซ้ำกัน" ในสนามฝั่งเรา (ลงตัวซ้ำได้ แต่ไม่นับเพิ่ม) — ดูรายละเอียดทั้งหมดในหน้า คอมโบ']
+];
+const STATUS_TEXT = [
+  ['🔥', 'ไฟไหม้', 'เสีย HP ต้นเทิร์นของเจ้าของ 3 เทิร์น (ปกติ 15/เทิร์น)'],
+  ['☠', 'พิษ', 'เสีย HP ต้นเทิร์นของเจ้าของ 3 เทิร์น (12 หรือ 22 ตามระดับคอมโบพิษ)'],
+  ['🩸', 'เลือดไหล', 'เสีย HP ทุกครั้งที่ยูนิตนั้นใช้ AP (โจมตี/ย้าย) 3 ครั้ง (12 หรือ 25 ตามระดับคอมโบ)'],
+  ['❄', 'น้ำแข็ง', 'การโจมตีของยูนิตนั้นต้องใช้ 2 AP'],
+  ['⚡', 'สายฟ้า', 'ติดเครื่องหมายสายฟ้า ถ้าโดนตีซ้ำมีโอกาสสตั้น (20% หรือ 40%)'],
+  ['💫', 'สตั้น', 'ยูนิตทำอะไรไม่ได้ (ข้ามการโจมตี) ในเทิร์นของเจ้าของถัดไป'],
+  ['🔒', 'อัมพาต', 'ยูนิตที่อัมพาตจะไม่สามารถใช้งานพาสซีพได้'],
+  ['💤', 'หลับ', 'ย้ายตำแหน่งหรือโจมตีไม่ได้ · ถูกโจมตีครั้งแรกรับดาเมจ +25% แล้วตื่นทันที'],
+  ['∅', 'ถูกล้างธาตุ', 'ยูนิตไม่มีธาตุ จึงไม่นับในคอมโบและไม่ได้ผลบัฟตามธาตุ']
+];
+/* =====================================================================
+   2. DATA ADAPTER — อ่านข้อมูลจากระบบเดิม (อ่านอย่างเดียว)
+   ===================================================================== */
+const g = n => { try { return window[n]; } catch (e) { return undefined; } };
+const EL_NAME = Object.assign({ n: 'ไร้ธาตุ', f: 'ไฟ', w: 'น้ำ', t: 'สายฟ้า', i: 'น้ำแข็ง', p: 'พิษ', d: 'มังกร', z: 'อัมพาต', s: 'หลับ', b: 'เลือดไหล', x: 'ระเบิด' }, g('EN') || {});
+const EL_ICON = Object.assign({ n: '◇', f: '🔥', w: '💧', t: '⚡', i: '❄', p: '☠', d: '🐉', z: '🔒', s: '💤', b: '🩸', x: '💥' }, g('EI') || {});
+const RACE_NAME = Object.assign({ Hb: 'Herbivore', Nep: 'Neopteron', Fis: 'Fish', Amp: 'Amphibian' }, g('RN') || {});
+const RACE_ICON = { ED: '🐲', FlW: '🪽', Lev: '🌊', FgW: '🦖', BrW: '🦕', FgB: '🐺', Bird: '🦅' };
+const RARITY = ['common', 'rare', 'epic', 'apex', 'disaster'];
+const RAR_LABEL = { common: 'Common', rare: 'Rare', epic: 'Epic', apex: 'Apex', disaster: 'Disaster', item: 'ไอเทม', field: 'สถานที่' };
+const RAR_COLOR = { common: '#8a8a7a', rare: '#4f8fd0', epic: '#a05bd0', apex: '#e8b03a', disaster: '#d0452f', item: '#4f8fd0', field: '#3f9a5c' };
+
+/* กลุ่มการ์ดสำหรับกฎเด็ค/ตัวกรอง: ยูนิต = ตามความหายาก · ไอเทม/สถานที่ = ของตัวเอง */
+const groupOf = c => c.k === 'i' ? 'item' : c.k === 'f' ? 'field' : c.r;
+/* ระดับสำหรับกาชา: ไอเทม = common · สถานที่ = rare */
+const tierOf = c => c.k === 'i' ? 'common' : c.k === 'f' ? 'rare' : c.r;
+const ALL_KEYS = Object.keys(CARDS).filter(k => !CONFIG.isHidden(CARDS[k]) && ['m', 'i', 'f'].indexOf(CARDS[k].k) >= 0);
+const UNIT_KEYS = ALL_KEYS.filter(k => CARDS[k].k === 'm');
+const byCostName = (a, b) => (CARDS[a].cost - CARDS[b].cost) || CARDS[a].n.localeCompare(CARDS[b].n);
+const copyLimit = key => CONFIG.deck.copies[groupOf(CARDS[key])] || 3;
+const elsOf = c => c.el && c.el.length ? c.el : (c.k === 'm' ? ['n'] : []);
+
+/* =====================================================================
+   3. HELPERS
+   ===================================================================== */
+const $ = (s, r) => (r || document).querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+const rnd = n => Math.floor(Math.random() * n);
+const pick = a => a[rnd(a.length)];
+const shuf = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+const fmt = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+/* =====================================================================
+   4. STATE (บันทึกลง localStorage)
+   ===================================================================== */
+let S = null;
+function defaultState() {
+  const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
+  return { v: 1, name: CONFIG.start.name, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false } };
+}
+function load() {
+  let s = null;
+  try { s = JSON.parse(localStorage.getItem(CONFIG.saveKey) || 'null'); } catch (e) {}
+  S = s && s.v === 1 ? s : defaultState();
+  normalizeS();
+}
+function normalizeS() {
+  S.owned = S.owned || {};
+  S.deck = (S.deck || []).filter(k => CARDS[k] && ALL_KEYS.indexOf(k) >= 0 && S.owned[k]);
+  Object.keys(S.owned || {}).forEach(k => { if (ALL_KEYS.indexOf(k) < 0) delete S.owned[k]; });
+  if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
+  if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
+  ensureDaily();
+  save();
+}
+function save() { try { localStorage.setItem(CONFIG.saveKey, JSON.stringify(S)); } catch (e) {} cloudPush(); }
+
+/* ---- DAILY LOGIN & MISSIONS ---- */
+const DAILY_MISSIONS = [
+  { id: 'battle1', title: 'ออกล่าให้สำเร็จ 1 ครั้ง', desc: 'เล่นจบการต่อสู้ 1 เกม (ไม่รวมการยอมแพ้)', goal: 1, reward: 1, stat: 'battles' },
+  { id: 'win1', title: 'คว้าชัยชนะ 1 ครั้ง', desc: 'เอาชนะ AI ในระดับความยากใดก็ได้', goal: 1, reward: 1, stat: 'wins' },
+  { id: 'hard1', title: 'พิชิตระดับยาก', desc: 'เอาชนะ AI ในระดับยาก', goal: 1, reward: 2, stat: 'hardWins' }
+];
+function localDayKey() {
+  const d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+}
+function ensureDaily() {
+  const today = localDayKey();
+  if (!S.daily || S.daily.date !== today) {
+    S.daily = { date: today, loginClaimed: false, battles: 0, wins: 0, hardWins: 0, claimed: {} };
+    S.tickets = (S.tickets || 0) + 1; // daily login reward
+    S.daily.loginClaimed = true;
+    save();
+  } else {
+    S.daily.battles = S.daily.battles || 0;
+    S.daily.wins = S.daily.wins || 0;
+    S.daily.hardWins = S.daily.hardWins || 0;
+    S.daily.claimed = S.daily.claimed || {};
+  }
+}
+function recordDailyBattle(result, g) {
+  ensureDaily();
+  if (result === 'surrender') return;
+  S.daily.battles++;
+  if (result === 'win') {
+    S.daily.wins++;
+    if (g && g._mxLv === 'hard') S.daily.hardWins++;
+  }
+  save();
+  if (UI.page === 'daily') renderView(true);
+}
+function dailyHTML() {
+  ensureDaily();
+  const d = S.daily;
+  const rows = DAILY_MISSIONS.map(m => {
+    const n = Math.min(d[m.stat] || 0, m.goal), done = n >= m.goal, claimed = !!d.claimed[m.id];
+    return `<div class="mx-daily-item"><div class="mx-daily-top"><b>${done ? '✅' : '🎯'} ${m.title}</b><strong>🎫 ${m.reward}</strong></div><p>${m.desc}</p><div class="mx-bar"><i style="width:${n/m.goal*100}%"></i></div><div class="mx-daily-foot"><small>${n}/${m.goal} ${claimed ? '· รับรางวัลแล้ว' : ''}</small><button class="mx-btn ${done && !claimed ? '' : 'alt'}" data-act="claimdaily" data-id="${m.id}" ${!done || claimed ? 'disabled' : ''}>${claimed ? 'รับแล้ว' : 'รับตั๋ว'}</button></div></div>`;
+  }).join('');
+  return `<div class="mx-page-h"><h2>🎁 ล็อกอิน & ภารกิจรายวัน</h2></div>
+    <section class="mx-panel"><h3>🌅 รางวัลล็อกอินประจำวัน</h3><div class="mx-daily-login"><span>🎫</span><div><b>รับตั๋วสุ่ม 1 ใบแล้ววันนี้</b><small>กลับมาอีกครั้งหลังเปลี่ยนวันเพื่อรับรางวัลใหม่</small></div><strong>✔ รับแล้ว</strong></div></section>
+    <section class="mx-panel"><h3>📜 ภารกิจรายวัน</h3><p class="mx-dim-t">ภารกิจและความคืบหน้าจะรีเซ็ตทุกวันตามวันที่ในเครื่อง</p>${rows}</section>`;
+}
+function claimDaily(id) {
+  ensureDaily();
+  const m = DAILY_MISSIONS.find(x => x.id === id);
+  if (!m || S.daily.claimed[id] || (S.daily[m.stat] || 0) < m.goal) return toast('ยังทำภารกิจไม่สำเร็จ');
+  S.daily.claimed[id] = true; S.tickets += m.reward; save(); renderTop(); renderView(true); toast(`ได้รับตั๋วสุ่ม ${m.reward} ใบแล้ว!`);
+}
+function bestOwnedUnit() {
+  const o = UNIT_KEYS.filter(k => S.owned[k]);
+  o.sort((a, b) => RARITY.indexOf(CARDS[b].r) - RARITY.indexOf(CARDS[a].r) || CARDS[b].cost - CARDS[a].cost);
+  return o[0] || UNIT_KEYS[0];
+}
+
+/* =====================================================================
+   5. DECK LOGIC
+   ===================================================================== */
+const deckCounts = () => { const m = {}; S.deck.forEach(k => { m[k] = (m[k] || 0) + 1; }); return m; };
+const deckGroupCount = grp => S.deck.filter(k => groupOf(CARDS[k]) === grp).length;
+function whyCannotAdd(key) {
+  const c = CARDS[key], cnt = deckCounts()[key] || 0, grp = groupOf(c), d = CONFIG.deck;
+  if (S.deck.length >= d.size) return `เด็คเต็มแล้ว (${d.size} ใบ)`;
+  if (cnt >= (S.owned[key] || 0)) return 'คุณมีการ์ดใบนี้ไม่พอ';
+  if (cnt >= copyLimit(key)) return `ใส่ใบนี้ได้ไม่เกิน ${copyLimit(key)} ใบ`;
+  if (grp === 'apex' && deckGroupCount('apex') >= d.maxApex) return `ใส่ Apex ได้ไม่เกิน ${d.maxApex} ใบ`;
+  if (grp === 'disaster' && deckGroupCount('disaster') >= d.maxDisaster) return `ใส่ Disaster ได้ไม่เกิน ${d.maxDisaster} ใบ`;
+  return '';
+}
+function validateDeck(deck) {
+  const d = CONFIG.deck, errs = [], cnt = {};
+  deck.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; });
+  if (deck.length !== d.size) errs.push(`ต้องมี ${d.size} ใบ (ตอนนี้ ${deck.length})`);
+  Object.keys(cnt).forEach(k => {
+    if (!CARDS[k]) errs.push('มีการ์ดที่ไม่รู้จัก');
+    else if (cnt[k] > copyLimit(k)) errs.push(`${CARDS[k].n} เกินโควตา ${copyLimit(k)}`);
+    else if (cnt[k] > (S.owned[k] || 0)) errs.push(`${CARDS[k].n} ไม่มีในคลังพอ`);
+  });
+  const n = grp => deck.filter(k => CARDS[k] && groupOf(CARDS[k]) === grp).length;
+  if (n('apex') > d.maxApex) errs.push(`Apex เกิน ${d.maxApex} ใบ`);
+  if (n('disaster') > d.maxDisaster) errs.push(`Disaster เกิน ${d.maxDisaster} ใบ`);
+  return { ok: !errs.length, errs };
+}
+function autoFill() {
+  const d = CONFIG.deck, target = { m: Math.round(d.size * .65), i: Math.round(d.size * .25), f: Math.round(d.size * .1) };
+  S.deck = [];
+  const owned = ALL_KEYS.filter(k => S.owned[k]);
+  ['m', 'i', 'f'].forEach(kind => {
+    shuf(owned.filter(k => CARDS[k].k === kind)).forEach(k => {
+      let guard = 0;
+      while (S.deck.filter(x => CARDS[x].k === kind).length < target[kind] && !whyCannotAdd(k) && guard++ < 6) {
+        S.deck.push(k);
+        if (S.deck.filter(x => x === k).length >= 2 && Math.random() < .5) break;
+      }
+    });
+  });
+  shuf(owned).forEach(k => { while (S.deck.length < d.size && !whyCannotAdd(k)) S.deck.push(k); });
+  S.deck.sort(byCostName);
+}
+
+/* =====================================================================
+   6. GACHA LOGIC
+   ===================================================================== */
+const POOL = {}; RARITY.forEach(r => { POOL[r] = ALL_KEYS.filter(k => tierOf(CARDS[k]) === r); });
+/* ---- ตู้สุ่ม ----
+   'all' = ตู้ปกติ: การ์ดทุกใบ (ยูนิต+ไอเทม+สถานที่) ไม่มีไฮไลต์ · เป็นตู้เดียวที่ออกยูนิตหลายธาตุ (2 ธาตุขึ้นไป)
+   'f','t','w','i','d' = ตู้ธาตุ: ยูนิตธาตุของตู้ออกทุกระดับ · ยูนิตธาตุอื่น/ไอเทม/สถานที่ ออกได้ถึง Epic ลงไป
+   ธาตุที่ไม่มีตู้ (ไร้ธาตุ/พิษ/อัมพาต/หลับ/เลือดไหล/ระเบิด) ถูกรวมเข้าทุกตู้ธาตุ ออกได้ทุกระดับ */
+const BANNER_ELS = CONFIG.gacha.banners.filter(e => UNIT_KEYS.some(k => elsOf(CARDS[k]).length === 1 && elsOf(CARDS[k])[0] === e));
+const isMultiEl = c => c.k === 'm' && elsOf(c).length >= 2;
+function bannerKeys(b) {
+  if (b === 'all' || b === 'newbie') return ALL_KEYS;
+  const maxI = RARITY.indexOf(CONFIG.gacha.lowTierMax);
+  return ALL_KEYS.filter(k => {
+    const c = CARDS[k];
+    if (c.k !== 'm') return true;                              // ไอเทม/สถานที่ (ระดับ Common/Rare)
+    const e = elsOf(c);
+    if (e.length >= 2) return false;                           // หลายธาตุ → ตู้ปกติเท่านั้น
+    if (e[0] === b) return true;                               // ธาตุของตู้ → ทุกระดับ
+    if (BANNER_ELS.indexOf(e[0]) < 0) return true;             // ธาตุที่ไม่มีตู้ → รวมเข้าทุกตู้ ทุกระดับ
+    return RARITY.indexOf(tierOf(c)) <= maxI;                  // ธาตุอื่นที่มีตู้ → ถึง Epic ลงไปเท่านั้น
+  });
+}
+const featOf = (b, P) => (b === 'all' || b === 'newbie') ? [] : CONFIG.gacha.featured.filter(k => CARDS[k] && bannerKeys(b).indexOf(k) >= 0);
+function poolOf(b) { const ks = bannerKeys(b), o = {}; RARITY.forEach(r => { o[r] = ks.filter(k => tierOf(CARDS[k]) === r); }); return o; }
+const bannerName = b => b === 'newbie' ? '🌱 ตู้ผู้เล่นใหม่' : b === 'all' ? 'ตู้ปกติ' : `ตู้ ${EL_ICON[b] || ''} ${EL_NAME[b] || b}`;
+function rollTier(P) {
+  const R = CONFIG.gacha.rates, av = RARITY.filter(r => P[r].length), sum = av.reduce((a, r) => a + (R[r] || 0), 0);
+  let x = Math.random() * sum, acc = 0;
+  for (const r of av) { acc += R[r] || 0; if (x < acc) return r; }
+  return av[0] || 'common';
+}
+function pullOne(forceMin, banner) {
+  const G = CONFIG.gacha, P = poolOf(banner || 'all');
+  const nb = banner === 'newbie' && S.newbie && !S.newbie.done;        // ตู้ผู้เล่นใหม่: นับการันตีแยก
+  /* ตู้ผู้เล่นใหม่: สุ่มปกติไม่มี Apex/Disaster เลย — Apex ออกเฉพาะตอนการันตีครั้งที่ N · ตู้อื่น: การันตี Disaster อย่างเดียว */
+  const PR = nb ? Object.assign({}, P, { apex: [], disaster: [] }) : P;
+  let tier = rollTier(PR);
+  const hi = (nb ? ['apex'] : ['disaster']).filter(r => P[r].length);
+  const pc = nb ? S.newbie.pity : S.pity, atP = nb ? CONFIG.newbie.pity : G.pity.at;
+  if (hi.length && pc + 1 >= atP) {
+    const w = hi.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s;
+    tier = hi[0]; for (let i = 0; i < hi.length; i++) { if (x < w[i]) { tier = hi[i]; break; } x -= w[i]; }
+  }
+  if (forceMin && RARITY.indexOf(tier) < RARITY.indexOf(forceMin)) tier = forceMin;
+  if (!P[tier].length) {                       // ระดับนี้ไม่มีการ์ดในตู้นี้ → หาระดับที่ใกล้ที่สุด (ถ้าบังคับขั้นต่ำให้หาขึ้นก่อน)
+    const i0 = RARITY.indexOf(tier), dn = [], up = [];
+    for (let i = i0 - 1; i >= 0; i--) dn.push(RARITY[i]);
+    for (let i = i0 + 1; i < RARITY.length; i++) up.push(RARITY[i]);
+    tier = (forceMin ? up.concat(dn) : dn.concat(up)).find(r => P[r].length) || 'common';
+  }
+  let key = pick(P[tier]);
+  const feat = featOf(banner || 'all').filter(k => P[tier].indexOf(k) >= 0);   // ตู้ปกติไม่มีไฮไลต์
+  if (feat.length && Math.random() < G.featuredBoost) key = pick(feat);
+  const np = (nb ? (tier === 'apex' || tier === 'disaster') : tier === 'disaster') ? 0 : pc + 1;   // ตู้ปกติ: รีเซ็ตเฉพาะเมื่อได้ Disaster (Apex ไม่รีเซ็ต)
+  S.pulls++;
+  if (nb) { S.newbie.pity = np; if (np === 0) S.newbie.done = true; } else S.pity = np;
+  const had = S.owned[key] || 0, over = had >= copyLimit(key);
+  let gold = 0;
+  if (over) { gold = G.dupeGold[tier] || 10; S.gold += gold; } else S.owned[key] = had + 1;
+  return { key, tier, isNew: !had, gold };
+}
+function doPull(n) {
+  const cost = n === 10 ? CONFIG.gacha.cost.ten : CONFIG.gacha.cost.one;
+  if (S.tickets >= cost.ticket) S.tickets -= cost.ticket;
+  else if (S.gems >= cost.gems) S.gems -= cost.gems;
+  else return toast('ตั๋วหรือเพชรไม่พอ');
+  const res = [];
+  if (UI.gacha.banner === 'newbie' && !(S.newbie && !S.newbie.done)) UI.gacha.banner = 'all';
+  const bn = UI.gacha.banner; let snap = null;
+  for (let i = 0; i < n; i++) { snap = { p: S.pity, n: S.newbie ? Object.assign({}, S.newbie) : null }; res.push(pullOne(null, bn)); }
+  if (n === 10 && RARITY.indexOf(CONFIG.gacha.tenGuarantee) > 0 && !res.some(r => RARITY.indexOf(r.tier) >= RARITY.indexOf(CONFIG.gacha.tenGuarantee))) {
+    // อัปเกรดใบสุดท้าย (คืนค่าที่ pullOne ใบสุดท้ายทำไว้ แล้วสุ่มใหม่แบบบังคับระดับต่ำสุด)
+    const last = res.pop();
+    if (last.gold) S.gold -= last.gold; else S.owned[last.key]--;
+    S.pulls--; S.pity = snap.p; if (snap.n) S.newbie = snap.n;
+    res.push(pullOne(CONFIG.gacha.tenGuarantee, bn));
+  }
+  if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
+  save(); renderTop(); renderView();
+  openModal(gachaResultHTML(res), 'mx-gres');
+}
+
+/* =====================================================================
+   7. VIEW STATE + HTML BUILDERS
+   ===================================================================== */
+const UI = { gacha: { banner: 'all' }, page: 'lobby', deck: { type: 'all', rar: 'all', el: 'all', cost: 'all' }, col: { rar: 'all' }, combo: {}, rulesTab: 0 };
+
+/* ---- การ์ด: ใช้ markup/คลาสเดียวกับมือผู้เล่นในเกม เพื่อให้ได้ภาพการ์ดเดิม ---- */
+function cardHTML(key) {
+  const c = CARDS[key], art = !!c.art;
+  return `<div class="card ${art ? 'art art-' + key + ' ' : ''}${c.r}" data-k="${key}">` +
+    `<span class="c">${c.cost}</span>` +
+    (art && c.k === 'm' ? `<span class="pl">\u2694${c.atk}</span><span class="pr">\u2665${c.hp}</span>` : '') +
+    `<div class="n">${esc(c.n)}</div>` +
+    (c.k === 'm' ? `<div class="s"><span class="a">\u2694${c.atk}</span><span class="h">\u2665${c.hp}</span></div>` : `<div class="m">${c.k === 'f' ? 'สถานที่' : 'ไอเทม'}</div>`) +
+    `</div>`;
+}
+function tileHTML(key, o) {
+  o = o || {};
+  const badge = o.count != null ? `<i class="mx-cnt">×${o.count}</i>` : '';
+  const sub = o.sub ? `<i class="mx-sub">${o.sub}</i>` : '';
+  const nw = o.isNew ? '<i class="mx-new">NEW</i>' : '';
+  return `<div class="mx-tile ${o.locked ? 'mx-lock' : ''} ${o.dim ? 'mx-dim' : ''}" data-act="inspect" data-k="${key}">${cardHTML(key)}${badge}${nw}${sub}${o.locked ? '<b class="mx-q">?</b>' : ''}</div>`;
+}
+const chipHTML = (txt, color) => `<span class="mx-chip" style="--cc:${color || '#c9a24b'}">${txt}</span>`;
+const elChips = c => elsOf(c).map(e => chipHTML(`${EL_ICON[e] || ''} ${EL_NAME[e] || e}`, '#7a6226')).join('');
+
+/* ---- 1) LOBBY ---- */
+function lobbyHTML() {
+  const k = S.showcase, c = CARDS[k], v = validateDeck(S.deck), has = !!S.owned[k];
+  const rc = RAR_COLOR[groupOf(c)];
+  return `<div class="mx-lobby">
+    ${has ? `<div class="mx-show" style="--rc:${rc}">
+      <div class="mx-show-glow"></div>
+      <div class="mx-show-card" data-act="inspect" data-k="${k}">${cardHTML(k)}</div>
+      <div class="mx-show-name">${esc(c.n)}</div>
+      <div class="mx-show-sub">${chipHTML(RAR_LABEL[groupOf(c)], rc)}${c.ty ? chipHTML(esc(RACE_NAME[c.ty] || c.ty), '#4a5a3a') : ''}</div>
+      <button class="mx-link" data-act="pickShow">🔄 เปลี่ยนมอนสเตอร์ตั้งโชว์</button>
+    </div>` : `<div class="mx-show">
+      <div class="mx-empty-card">?</div>
+      <div class="mx-show-name">ยังไม่มีมอนสเตอร์</div>
+      <div class="mx-show-sub"><small>ไอดีใหม่ยังไม่มีการ์ดในคลัง — สุ่มกาชาเพื่อรับการ์ดใบแรก</small></div>
+      <button class="mx-link" data-act="nav" data-p="gacha">✨ ไปสุ่มกาชา ›</button>
+    </div>`}
+    <div class="mx-battle-wrap">
+      <button class="mx-battle ${v.ok ? '' : 'locked'}" data-act="battle"><span>⚔</span> ออกล่า / ต่อสู้</button>
+      <div class="mx-deckline ${v.ok ? 'ok' : 'warn'}">${v.ok ? `✔ เด็คพร้อม (${S.deck.length}/${CONFIG.deck.size})` : (Object.keys(S.owned).length ? `⚠ ต้องจัดเด็คให้ครบ ${CONFIG.deck.size} ใบและถูกกฎก่อน จึงจะเข้าเกมได้` : '⚠ ยังไม่มีการ์ดในคลัง — สุ่มกาชาก่อน แล้วจึงจัดเด็คเข้าเกม')}
+        <button class="mx-link" data-act="nav" data-p="deck">จัดเด็ค ›</button></div>
+    </div>
+    <div class="mx-tiles">
+      <button class="mx-navtile mx-daily-tile" data-act="nav" data-p="daily"><b>🎁</b>ล็อกอิน & ภารกิจรายวัน</button>
+      ${[['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่มกาชา'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลังมอนสเตอร์'], ['combos', '🔗', 'คอมโบ']].map(t => `<button class="mx-navtile" data-act="nav" data-p="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`).join('')}
+    </div>
+  </div>`;
+}
+
+/* ---- 2) DECK BUILDER ---- */
+function deckHTML() {
+  const d = CONFIG.deck, cnt = deckCounts(), v = validateDeck(S.deck), n = S.deck.length;
+  const avg = n ? (S.deck.reduce((a, k) => a + CARDS[k].cost, 0) / n).toFixed(1) : '0.0';
+  const comp = { m: 0, i: 0, f: 0 }; S.deck.forEach(k => comp[CARDS[k].k]++);
+  const uniq = Object.keys(cnt).sort(byCostName);
+  const F = UI.deck;
+  let pool = ALL_KEYS.filter(k => S.owned[k]);
+  if (F.type !== 'all') pool = pool.filter(k => CARDS[k].k === F.type);
+  if (F.rar !== 'all') pool = pool.filter(k => groupOf(CARDS[k]) === F.rar);
+  if (F.el !== 'all') pool = pool.filter(k => elsOf(CARDS[k]).indexOf(F.el) >= 0);
+  if (F.cost !== 'all') pool = pool.filter(k => F.cost === '7' ? CARDS[k].cost >= 7 : CARDS[k].cost === +F.cost);
+  pool.sort(byCostName);
+  const seg = (name, val, label) => `<button class="mx-seg ${F[name] === val ? 'on' : ''}" data-act="filter" data-f="${name}" data-v="${val}">${label}</button>`;
+  return `<div class="mx-page-h"><h2>🃏 จัดเด็ค</h2>
+      <div class="mx-h-btns"><button class="mx-mini" data-act="rules" data-t="0">📜 กฎการจัดเด็ค</button><button class="mx-mini" data-act="nav" data-p="combos">🔗 คอมโบ</button></div></div>
+    <section class="mx-panel">
+      <div class="mx-deckstat"><div><b class="${v.ok ? 'okc' : n > d.size ? 'badc' : ''}">${n}/${d.size}</b><small>การ์ดในเด็ค</small></div>
+        <div><b>${avg}</b><small>Cost เฉลี่ย</small></div>
+        <div><b>${comp.m}<i>/${comp.i}/${comp.f}</i></b><small>ยูนิต/ไอเทม/สถานที่</small></div></div>
+      <div class="mx-bar"><i style="width:${Math.min(100, n / d.size * 100)}%"></i></div>
+      ${v.ok ? '' : `<div class="mx-warn">${esc(v.errs.slice(0, 3).join(' · '))}</div>`}
+      <div class="mx-grid mx-grid-s">${uniq.length ? uniq.map(k => tileHTML(k, { count: cnt[k] })).join('') : '<div class="mx-empty">ยังไม่มีการ์ดในเด็ค — แตะการ์ดด้านล่างเพื่อเพิ่ม</div>'}</div>
+      <div class="mx-row"><button class="mx-btn alt" data-act="autofill">🎲 เติมอัตโนมัติ</button><button class="mx-btn red" data-act="cleardeck">🗑 ล้างเด็ค</button></div>
+    </section>
+    <section class="mx-panel">
+      <h3>คลังการ์ดที่มี <small>(${pool.length} ใบ)</small></h3>
+      <div class="mx-seggrp">${seg('type', 'all', 'ทั้งหมด')}${seg('type', 'm', 'ยูนิต')}${seg('type', 'i', 'ไอเทม')}${seg('type', 'f', 'สถานที่')}</div>
+      <div class="mx-seggrp">${seg('rar', 'all', 'ทุกระดับ')}${RARITY.map(r => seg('rar', r, RAR_LABEL[r])).join('')}</div>
+      <div class="mx-seggrp">${seg('el', 'all', 'ทุกธาตุ')}${['n', 'f', 'w', 't', 'i', 'p', 'd', 'z', 's', 'b', 'x'].map(e => seg('el', e, `${EL_ICON[e]}`)).join('')}</div>
+      <div class="mx-seggrp">${seg('cost', 'all', 'ทุก Cost')}${['0', '1', '2', '3', '4', '5', '6', '7'].map(c => seg('cost', c, c === '7' ? '7+' : c)).join('')}</div>
+      <div class="mx-grid">${pool.length ? pool.map(k => tileHTML(k, { sub: `${cnt[k] || 0}/${Math.min(S.owned[k], copyLimit(k))}`, dim: !!whyCannotAdd(k) && !cnt[k] })).join('') : '<div class="mx-empty">ไม่พบการ์ดตามตัวกรอง</div>'}</div>
+    </section>`;
+}
+
+/* ---- 3) GACHA ---- */
+function gachaHTML() {
+  if (UI.gacha.banner === 'newbie' && !(S.newbie && !S.newbie.done)) UI.gacha.banner = 'all';
+  const G = CONFIG.gacha, bn = UI.gacha.banner, P = poolOf(bn), nbOn = !!(S.newbie && !S.newbie.done), isNb = bn === 'newbie';
+  const total = bannerKeys(bn).length;
+  const featIn = featOf(bn);
+  const ownEl = k => elsOf(CARDS[k]).indexOf(bn) >= 0;
+  const hiList = [].concat(P.disaster, P.apex, P.epic).filter(ownEl).sort((a, b) => CARDS[b].cost - CARDS[a].cost);
+  const show = isNb ? P.apex.slice(0, 3) : bn === 'all' ? G.bannerShow.filter(k => CARDS[k]) : (featIn.length ? featIn : hiList).slice(0, 3);
+  const c1 = G.cost.one, c10 = G.cost.ten, pity = isNb ? S.newbie.pity : S.pity, at = isNb ? CONFIG.newbie.pity : G.pity.at;
+  const lbl = c => `🎫${c.ticket} หรือ 💎${fmt(c.gems)}`;
+  const seg = (v, label) => `<button class="mx-seg ${bn === v ? 'on' : ''}" data-act="banner" data-v="${v}">${label}</button>`;
+  const sub = isNb ? `ตู้สำหรับผู้เล่นใหม่ · ไม่มี Disaster · Apex การันตีที่ครั้งที่ ${at} เท่านั้น (ในช่องโชว์) · ตู้ปิดเมื่อได้ Apex` : bn === 'all'
+    ? `การ์ดครบทุกใบ ${total} ใบ · ไม่มีใบไหนเรทพิเศษ`
+    : `ธาตุ${esc(EL_NAME[bn] || bn)} ออกทุกระดับ · ธาตุอื่นออกได้ถึง ${RAR_LABEL[G.lowTierMax]} · ${total} ใบในตู้`;
+  return `<div class="mx-page-h"><h2>✨ สุ่มกาชา</h2><div class="mx-h-btns"><button class="mx-mini" data-act="rates">📊 ดูเรทการออก</button></div></div>
+    ${(BANNER_ELS.length || nbOn) ? `<div class="mx-seggrp">${nbOn ? seg('newbie', '🌱 ตู้ผู้เล่นใหม่') : ''}${seg('all', '🎴 ตู้ปกติ')}${BANNER_ELS.map(e => seg(e, `${EL_ICON[e] || ''} ${EL_NAME[e] || e}`)).join('')}</div>` : ''}
+    <section class="mx-banner">
+      <div class="mx-banner-t">${bannerName(bn)}</div>
+      <div class="mx-banner-s">${sub}</div>
+      ${show.length ? `<div class="mx-banner-cards">${show.map(k => tileHTML(k)).join('')}</div>` : ''}
+    </section>
+    <section class="mx-panel">
+      <div class="mx-pity"><span>ตัวนับการันตี</span><b>${pity}/${at}</b></div>
+      <div class="mx-bar gold"><i style="width:${Math.min(100, pity / at * 100)}%"></i></div>
+      <small class="mx-dim-t">${isNb ? `ครั้งที่ ${at} การันตี Apex 1 ใบ (ก่อนหน้านี้ไม่ออก Apex/Disaster) · ตัวนับแยกจากตู้ปกติ` : `ครบ ${at} ครั้งโดยไม่ได้ Disaster ครั้งถัดไปการันตี Disaster (ถ้าตู้นี้มี) · ได้ Apex ไม่รีเซ็ตตัวนับ`} · สุ่ม 10 ครั้งการันตี ${RAR_LABEL[G.tenGuarantee]} ขึ้นไป 1 ใบ</small>
+      <div class="mx-pullrow">
+        <button class="mx-pull" data-act="pull" data-n="1"><b>สุ่ม ×1</b><small>${lbl(c1)}</small></button>
+        <button class="mx-pull big" data-act="pull" data-n="10"><b>สุ่ม ×10</b><small>${lbl(c10)}</small></button>
+      </div>
+      <small class="mx-dim-t">สุ่มทั้งหมด ${S.pulls} ครั้ง · ได้ซ้ำเกินโควตาจะแปลงเป็นเหรียญ 🪙</small>
+    </section>`;
+}
+function gachaResultHTML(res) {
+  return `<div class="mx-mh"><h3>ผลการสุ่ม</h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-grid mx-grid-s mx-reveal">${res.map((r, i) => `<div style="animation-delay:${i * 110}ms" class="mx-rv t-${r.tier}">${tileHTML(r.key, { isNew: r.isNew, sub: r.gold ? `ซ้ำ +🪙${r.gold}` : '' })}</div>`).join('')}</div>
+    <div class="mx-row"><button class="mx-btn" data-act="close">ตกลง</button></div>`;
+}
+function ratesHTML() {
+  const G = CONFIG.gacha, bn = UI.gacha.banner, P0 = poolOf(bn), isNb = bn === 'newbie', P = isNb ? Object.assign({}, P0, { apex: [], disaster: [] }) : P0;
+  const sum = RARITY.filter(r => P[r].length).reduce((a, r) => a + (G.rates[r] || 0), 0) || 1;
+  const pct = r => { if (isNb && r === 'apex') return `ครั้งที่ ${CONFIG.newbie.pity} เท่านั้น`; if (!P[r].length) return '—'; const v = (G.rates[r] || 0) / sum * 100; return (Math.round(v * 10) / 10) + '%'; };
+  const feat = featOf(bn);
+  return `<div class="mx-mh"><h3>📊 เรทการออก · ${bannerName(bn)}</h3><button class="mx-x" data-act="close">✕</button></div>
+    <table class="mx-tbl"><tr><th>ระดับ</th><th>โอกาส</th><th>จำนวนใบ</th></tr>
+    ${RARITY.map(r => `<tr><td><span style="color:${RAR_COLOR[r]}">●</span> ${RAR_LABEL[r]}</td><td>${pct(r)}</td><td>${P0[r].length}</td></tr>`).join('')}</table>
+    <ul class="mx-ul">${(bn === 'all' || bn === 'newbie') ? '<li>ตู้นี้มีการ์ดทุกใบ</li><li>ไอเทมนับเป็นระดับ Common · สถานที่นับเป็นระดับ Rare</li>' : `<li>ตู้นี้: มอนสเตอร์ธาตุ${esc(EL_NAME[bn] || bn)} ออกทุกระดับ · ยูนิตธาตุอื่น ไอเทม และสถานที่ ออกได้ถึงระดับ ${RAR_LABEL[G.lowTierMax]} ลงไป · ไม่มียูนิตหลายธาตุ (หาได้จากตู้ปกติเท่านั้น)</li><li>ธาตุที่ไม่มีตู้ของตัวเอง (ไร้ธาตุ พิษ อัมพาต หลับ เลือดไหล ระเบิด) รวมอยู่ในทุกตู้ธาตุ</li>`}
+      <li>${bn === 'newbie' ? `การันตี: ครั้งที่ ${CONFIG.newbie.pity} ได้ Apex 1 ใบ · ไม่มี Disaster ในตู้นี้ · ตู้ปิดเมื่อได้ Apex` : `การันตี: ครบ ${G.pity.at} ครั้งโดยไม่ได้ Disaster ครั้งถัดไปได้ Disaster แน่นอน (ถ้าตู้นี้มี) · ได้ Apex ไม่รีเซ็ตตัวนับ`}</li>
+      <li>สุ่ม 10 ครั้ง ได้ ${RAR_LABEL[G.tenGuarantee]} ขึ้นไปอย่างน้อย 1 ใบ</li>
+      ${feat.length ? `<li>ใบไฮไลต์ (${feat.map(k => esc(CARDS[k].n)).join(', ')}) มีโอกาสออกเพิ่ม ${Math.round(G.featuredBoost * 100)}% เมื่อออกระดับเดียวกัน</li>` : ''}
+      <li>ได้ซ้ำเกินโควตา: ${RARITY.map(r => `${RAR_LABEL[r]} +${G.dupeGold[r]}🪙`).join(' · ')}</li></ul>
+    <div class="mx-row"><button class="mx-btn" data-act="close">ปิด</button></div>`;
+}
+
+/* ---- 4) COLLECTION ---- */
+function collectionHTML() {
+  const F = UI.col, own = k => !!S.owned[k];
+  const groups = ['common', 'rare', 'epic', 'apex', 'disaster', 'item', 'field'];
+  const keysOf = grp => ALL_KEYS.filter(k => groupOf(CARDS[k]) === grp).sort(byCostName);
+  const total = ALL_KEYS.length, got = ALL_KEYS.filter(own).length;
+  return `<div class="mx-page-h"><h2>📖 คลังมอนสเตอร์</h2></div>
+    <section class="mx-panel">
+      <div class="mx-pity"><span>ความคืบหน้าการสะสม</span><b>${got}/${total} (${Math.round(got / total * 100)}%)</b></div>
+      <div class="mx-bar gold"><i style="width:${got / total * 100}%"></i></div>
+      <div class="mx-progs">${groups.map(grp => { const ks = keysOf(grp), o = ks.filter(own).length; return `<div class="mx-prog"><span style="color:${RAR_COLOR[grp]}">${RAR_LABEL[grp]}</span><div class="mx-bar sm"><i style="width:${ks.length ? o / ks.length * 100 : 0}%;background:${RAR_COLOR[grp]}"></i></div><small>${o}/${ks.length}</small></div>`; }).join('')}</div>
+      <div class="mx-seggrp"><button class="mx-seg ${F.rar === 'all' ? 'on' : ''}" data-act="colfilter" data-v="all">ทั้งหมด</button>${groups.map(grp => `<button class="mx-seg ${F.rar === grp ? 'on' : ''}" data-act="colfilter" data-v="${grp}">${RAR_LABEL[grp]}</button>`).join('')}</div>
+    </section>
+    ${groups.filter(grp => F.rar === 'all' || F.rar === grp).map(grp => { const ks = keysOf(grp); return ks.length ? `<section class="mx-panel"><h3 style="color:${RAR_COLOR[grp]}">${RAR_LABEL[grp]} <small>${ks.filter(own).length}/${ks.length}</small></h3>
+      <div class="mx-grid">${ks.map(k => tileHTML(k, { locked: !own(k), count: S.owned[k] > 1 ? S.owned[k] : null })).join('')}</div></section>` : ''; }).join('')}`;
+}
+
+/* ---- 5) RULES MODAL ---- */
+function rulesHTML() {
+  const t = UI.rulesTab, tabBtn = (i, l) => `<button class="mx-tab ${t === i ? 'on' : ''}" data-act="rules" data-t="${i}">${l}</button>`;
+  const dl = a => a.map(r => `<div class="mx-rule"><b>${r[0]}</b><p>${r[1]}</p></div>`).join('');
+  const body = t === 0
+    ? dl(DECK_RULE_TEXT())
+    : dl(HOWTO_TEXT) + `<div class="mx-rule"><b>🧪 สถานะผิดปกติ</b></div>` + STATUS_TEXT.map(s => `<div class="mx-stat"><span>${s[0]}</span><div><b>${s[1]}</b><p>${s[2]}</p></div></div>`).join('');
+  return `<div class="mx-mh"><h3>📜 กฎ & วิธีเล่น</h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-tabs">${tabBtn(0, 'กฎการจัดเด็ค')}${tabBtn(1, 'วิธีการเล่น')}</div><div class="mx-rules-body">${body}</div>`;
+}
+
+/* ---- 6) COMBO CODEX (ดึงจาก CT/CE/TT/ET ของ synergy.js) ---- */
+function comboEntry(kind, key) {
+  const th = (kind === 'r' ? g('CT') : g('CE')) || {}, tx = (kind === 'r' ? g('TT') : g('ET')) || {};
+  const cic = g('CIC'), img = cic && cic[kind] && cic[kind][key];
+  const name = kind === 'r' ? (RACE_NAME[key] || key) : (EL_NAME[key] || key);
+  const glyph = kind === 'r' ? (RACE_ICON[key] || '⬢') : (EL_ICON[key] || '◇');
+  const icon = typeof img === 'string' && img.length > 20 ? `<img src="${img}" alt="">` : `<span>${glyph}</span>`;
+  const t = th[key] || [], texts = tx[key] || [];
+  const mons = UNIT_KEYS.filter(k => kind === 'r' ? CARDS[k].ty === key : elsOf(CARDS[k]).indexOf(key) >= 0).sort(byCostName);
+  const id = kind + key, open = !!UI.combo[id];
+  const tiers = t.length ? t.map((n, i) => `<div class="mx-tier"><i>ระดับ ${i + 1}</i><div><b>มียูนิตชนิดไม่ซ้ำกัน ≥ ${n} ตัว</b><p>${esc(texts[i + 1] || '—')}</p></div></div>`).join('') : '<div class="mx-tier"><div><b>ยังไม่มีคอมโบ</b><p>ธาตุ/สถานะนี้ยังไม่มีเอฟเฟกต์คอมโบในเกม</p></div></div>';
+  return `<div class="mx-combo ${open ? 'open' : ''}"><button class="mx-combo-h" data-act="combo" data-id="${id}"><span class="mx-cic">${icon}</span><b>${esc(name)}</b><small>${t.length ? t.length + ' ระดับ' : 'ไม่มีคอมโบ'} · ${mons.length} ตัว</small><i>${open ? '▴' : '▾'}</i></button>
+    ${open ? `<div class="mx-combo-b">${tiers}<div class="mx-mons">${mons.map(k => `<button class="mx-mon ${S.owned[k] ? '' : 'off'}" data-act="inspect" data-k="${k}">${esc(CARDS[k].n)}</button>`).join('')}</div></div>` : ''}</div>`;
+}
+function combosHTML() {
+  const CT = g('CT') || {}, CE = g('CE') || {}, ADV = g('ADV');
+  let cycle = '';
+  if (ADV) { const seq = []; let e = 'f'; for (let i = 0; i < 5 && seq.indexOf(e) < 0; i++) { seq.push(e); e = ADV[e]; } cycle = seq.map(x => `${EL_ICON[x]} ${EL_NAME[x]}`).join(' › ') + ` › ${EL_ICON[seq[0]]}`; }
+  const els = Object.keys(CE).filter(e => e !== 'x'); /* ระเบิด (x) ยังไม่มีคอมโบ — ซ่อนไว้ก่อน */
+  return `<div class="mx-page-h"><h2>🔗 คอมโบ & ซินเนอร์จี</h2><div class="mx-h-btns"><button class="mx-mini" data-act="rules" data-t="1">❓ วิธีเล่น</button></div></div>
+    <section class="mx-panel"><small class="mx-dim-t">คอมโบนับจาก "ชนิดการ์ดที่ไม่ซ้ำกัน" ในสนามฝั่งเรา · แตะหัวข้อเพื่อดูเงื่อนไข เอฟเฟกต์ และรายชื่อมอนสเตอร์</small>
+      ${cycle ? `<div class="mx-cycle">วงจรธาตุ (ชนะ ›): ${cycle}<br><small>มังกรไม่มีแพ้ชนะกับธาตุอื่น แต่มังกรตีมังกรจะ "WEAK"</small></div>` : ''}</section>
+    <section class="mx-panel"><h3>🧬 คอมโบตามเผ่า</h3>${Object.keys(CT).map(k => comboEntry('r', k)).join('')}</section>
+    <section class="mx-panel"><h3>🔥 คอมโบตามธาตุ/สถานะ</h3>${els.map(k => comboEntry('e', k)).join('')}</section>`;
+}
+
+/* ---- INSPECTOR ---- */
+function inspectHTML(key) {
+  const c = CARDS[key], own = S.owned[key] || 0, inDeck = deckCounts()[key] || 0, grp = groupOf(c);
+  const locked = !own;
+  const why = whyCannotAdd(key);
+  return `<div class="mx-mh"><h3>${locked ? '???' : esc(c.n)}</h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-insp ${locked ? 'mx-lock' : ''}"><div class="mx-insp-card">${cardHTML(key)}</div>
+      <div class="mx-insp-info">
+        <div class="mx-chips">${chipHTML(RAR_LABEL[grp], RAR_COLOR[grp])}${chipHTML('Cost ' + c.cost, '#7a6226')}${c.ty ? chipHTML(esc(RACE_NAME[c.ty] || c.ty), '#4a5a3a') : ''}${locked ? '' : elChips(c)}</div>
+        ${c.k === 'm' && !locked ? `<div class="mx-stats"><span>⚔ ATK <b>${c.atk}</b></span><span>♥ HP <b>${c.hp}</b></span></div>` : ''}
+        <p class="mx-desc">${locked ? 'ยังไม่ได้ปลดล็อก — สุ่มกาชาเพื่อรับการ์ดใบนี้' : esc(c.d || '')}</p>
+        <div class="mx-own">ในคลัง: <b>${own}</b> · ในเด็ค: <b>${inDeck}</b> · โควตาต่อเด็ค: ${copyLimit(key)}</div>
+      </div></div>
+    <div class="mx-row">
+      ${locked ? '' : `<button class="mx-btn alt" data-act="rem" data-k="${key}" ${inDeck ? '' : 'disabled'}>− เอาออก</button><button class="mx-btn" data-act="add" data-k="${key}" ${why ? 'disabled' : ''}>+ เพิ่มเข้าเด็ค</button>`}
+    </div>
+    ${!locked && why ? `<div class="mx-warn">${esc(why)}</div>` : ''}
+    <div class="mx-row"><button class="mx-mini" data-act="rules" data-t="0">📜 กฎการจัดเด็ค</button><button class="mx-mini" data-act="nav" data-p="combos">🔗 คอมโบ</button></div>`;
+}
+function pickShowHTML() {
+  const ks = UNIT_KEYS.filter(k => S.owned[k]).sort((a, b) => RARITY.indexOf(CARDS[b].r) - RARITY.indexOf(CARDS[a].r) || byCostName(a, b));
+  return `<div class="mx-mh"><h3>เลือกมอนสเตอร์ตั้งโชว์</h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-grid">${ks.map(k => `<div class="mx-tile" data-act="setshow" data-k="${k}">${cardHTML(k)}</div>`).join('')}</div>`;
+}
+function settingsHTML() {
+  return `<div class="mx-mh"><h3>⚙ ตั้งค่า</h3><button class="mx-x" data-act="close">✕</button></div>
+    <label class="mx-fld">ชื่อผู้เล่น<input id="mx-name" maxlength="16" value="${esc(S.name)}"></label>
+    <div class="mx-row"><button class="mx-btn alt" data-act="devgrant">🎁 เติมทรัพยากรทดสอบ</button><button class="mx-btn red" data-act="reset">♻ ล้างข้อมูลทั้งหมด</button></div>
+    <div class="mx-row"><button class="mx-btn" data-act="savesettings">บันทึก</button></div>`;
+}
+
+/* =====================================================================
+   8. SHELL: ROOT / TOPBAR / NAV / MODAL / ROUTER / EVENTS
+   ===================================================================== */
+/* ---- SHOP: ร้านค้าแลกการ์ดยูนิตด้วยเหรียญ (Epic ขึ้นไป · สุ่มใหม่ทุกวัน) ---- */
+function seededRng(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
+  return function () { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+}
+function ensureShop() {
+  const day = localDayKey();
+  if (S.shop && S.shop.date === day && Array.isArray(S.shop.items) && S.shop.items.length) return;
+  const C = CONFIG.shop, rng = seededRng('mhshop:' + day);   // วันเดียวกัน = สินค้าชุดเดียวกัน (รีโหลดไม่เปลี่ยน)
+  const pool = { epic: [], apex: [], disaster: [] };
+  UNIT_KEYS.forEach(k => { const r = CARDS[k].r; if (pool[r]) pool[r].push(k); });
+  const used = [], keys = [];
+  const take = arr => { const a = arr.filter(k => used.indexOf(k) < 0); if (!a.length) return null; const k = a[Math.floor(rng() * a.length)]; used.push(k); return k; };
+  if (pool.disaster.length && rng() < C.disasterChance) { const k = take(pool.disaster); if (k) keys.push(k); }
+  while (keys.length < C.slots) {
+    const k = take(rng() < C.apexChance ? pool.apex : pool.epic) || take(pool.epic) || take(pool.apex);
+    if (!k) break; keys.push(k);
+  }
+  keys.sort((a, b) => RARITY.indexOf(CARDS[b].r) - RARITY.indexOf(CARDS[a].r) || byCostName(a, b));
+  S.shop = { date: day, items: keys.map(k => ({ k, sold: false })) };
+  save();
+}
+const shopPrice = k => CONFIG.shop.prices[CARDS[k].r] || 99999;
+function shopState(it) {
+  if (it.sold) return 'sold';
+  if ((S.owned[it.k] || 0) >= copyLimit(it.k)) return 'max';
+  return S.gold >= shopPrice(it.k) ? 'ok' : 'poor';
+}
+function shopBtnHTML(i, it) {
+  const st = shopState(it), c = CARDS[it.k];
+  const lbl = st === 'sold' ? 'ซื้อแล้ว' : st === 'max' ? 'ครบโควตา' : `🪙 ${fmt(shopPrice(it.k))}`;
+  return `<button class="mx-btn ${st === 'poor' ? 'red' : ''}" data-act="shopbuy" data-i="${i}" ${st === 'sold' || st === 'max' ? 'disabled' : ''}>${lbl}</button>`;
+}
+function shopHTML() {
+  ensureShop();
+  const items = S.shop.items, hasDis = items.some(it => CARDS[it.k].r === 'disaster');
+  return `<div class="mx-page-h"><h2>🛒 ร้านค้า</h2></div>
+    <section class="mx-panel"><h3>🪙 ใช้เหรียญทองแลกการ์ดยูนิต</h3>
+      <small>มีเฉพาะยูนิตระดับ Epic ขึ้นไป · สินค้าเปลี่ยนใหม่ทุกวัน 00:00 · ซื้อได้ช่องละ 1 ใบ และไม่เกินโควตาของการ์ดใบนั้น</small>
+      <div class="mx-shop-price">${['epic', 'apex', 'disaster'].map(r => chipHTML(`${RAR_LABEL[r]} 🪙${fmt(CONFIG.shop.prices[r])}`, RAR_COLOR[r])).join('')}</div>
+      ${hasDis ? '<div class="mx-shop-hot">⭐ วันนี้มีการ์ดระดับสูงสุด (Disaster) วางขาย!</div>' : ''}</section>
+    <div class="mx-grid mx-shop-grid">${items.map((it, i) => `<div class="mx-shopitem t-${CARDS[it.k].r} ${it.sold ? 'sold' : ''}">
+      <div class="mx-tile" data-act="shopview" data-i="${i}">${cardHTML(it.k)}${it.sold ? '<i class="mx-new" style="background:#2c5a3a">ซื้อแล้ว</i>' : ''}</div>
+      ${chipHTML(RAR_LABEL[CARDS[it.k].r], RAR_COLOR[CARDS[it.k].r])}${shopBtnHTML(i, it)}</div>`).join('')}</div>`;
+}
+function shopInspectHTML(i) {
+  const it = S.shop.items[i]; if (!it) return '';
+  const c = CARDS[it.k], own = S.owned[it.k] || 0;
+  return `<div class="mx-mh"><h3>${esc(c.n)}</h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-insp"><div class="mx-insp-card">${cardHTML(it.k)}</div><div class="mx-insp-info">
+      <div class="mx-chips">${chipHTML(RAR_LABEL[c.r], RAR_COLOR[c.r])}${chipHTML('Cost ' + c.cost, '#7a6226')}${c.ty ? chipHTML(esc(RACE_NAME[c.ty] || c.ty), '#4a5a3a') : ''}${elChips(c)}</div>
+      <div class="mx-stats"><span>⚔ ATK <b>${c.atk}</b></span><span>♥ HP <b>${c.hp}</b></span></div>
+      <p class="mx-desc">${esc(c.d || '')}</p>
+      <div class="mx-own">ในคลัง: <b>${own}</b> · โควตาต่อเด็ค: ${copyLimit(it.k)}</div></div></div>
+    <div class="mx-row">${shopBtnHTML(i, it)}</div>`;
+}
+function buyShop(i) {
+  ensureShop();
+  const it = S.shop.items[i]; if (!it) return;
+  const st = shopState(it);
+  if (st === 'sold') return toast('ซื้อไปแล้ว');
+  if (st === 'max') return toast('มีการ์ดใบนี้ครบโควตาแล้ว');
+  if (st === 'poor') return toast('เหรียญทองไม่พอ');
+  S.gold -= shopPrice(it.k); S.owned[it.k] = (S.owned[it.k] || 0) + 1; it.sold = true;
+  if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
+  save(); renderTop(); renderView(true); closeModal(); toast(`ซื้อ ${CARDS[it.k].n} แล้ว!`);
+}
+
+let root, viewEl, topEl, modalEl, toastTimer;
+const PAGES = { lobby: lobbyHTML, daily: dailyHTML, deck: deckHTML, gacha: gachaHTML, shop: shopHTML, collection: collectionHTML, combos: combosHTML };
+const NAV = [['lobby', '🏠', 'ล็อบบี้'], ['daily', '🎁', 'รายวัน'], ['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่ม'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลัง'], ['combos', '🔗', 'คอมโบ'], ['rules', '❓', 'คู่มือ']];
+
+function renderTop() {
+  const u = AUTH.user;
+  topEl.innerHTML = `<button class="mx-name" data-act="settings">👤 ${esc(S.name)}</button>
+    <div class="mx-res"><span title="เหรียญทอง">🪙 ${fmt(S.gold)}</span><span title="เพชร">💎 ${fmt(S.gems)}</span><span title="ตั๋วสุ่ม">🎫 ${fmt(S.tickets)}</span></div>
+    <button class="mx-auth-pill ${u ? 'signed' : ''}" data-act="auth">${u ? '✓ Google' : '🔐 ล็อกอิน'}</button>
+    <button class="mx-gear" data-act="settings" aria-label="ตั้งค่า">⚙</button>`;
+}
+function renderNav() {
+  $('#mx-nav', root).innerHTML = NAV.map(n => `<button class="${UI.page === n[0] ? 'on' : ''}" data-act="${n[0] === 'rules' ? 'rules' : 'nav'}" data-p="${n[0]}" data-t="0"><b>${n[1]}</b>${n[2]}</button>`).join('');
+}
+function renderView(keepScroll) {
+  const y = keepScroll ? viewEl.scrollTop : 0;
+  viewEl.innerHTML = `<div class="mx-pg">${PAGES[UI.page]()}</div>`;
+  viewEl.scrollTop = y;
+  renderNav();
+}
+function go(p) { UI.page = p; closeModal(); renderView(); }
+function openModal(html, cls) {
+  modalEl.innerHTML = `<div class="mx-sheet ${cls || ''}">${html}</div>`;
+  modalEl.classList.add('on');
+}
+function closeModal() { modalEl.classList.remove('on'); modalEl.innerHTML = ''; }
+function toast(msg) {
+  const t = $('#mx-toast', root); t.textContent = msg; t.classList.add('on');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1900);
+}
+function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-rules'); }
+
+/* ---- เลือกโหมด / ระดับความยาก ---- */
+function modeHTML() {
+  return `<div class="mx-mh"><h3>⚔ เลือกโหมดเล่น</h3><button class="mx-x" data-act="close">✕</button></div>
+    <button class="mx-mode" data-act="modeAI"><b>🤖</b><span><strong>เล่นคนเดียว (VS AI)</strong><small>ต่อสู้กับ AI · เลือกระดับความยากได้</small></span></button>
+    <button class="mx-mode" disabled><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>ออนไลน์/ต่อสู้กับผู้เล่นจริง</small></span><em class="mx-soon">เร็วๆ นี้</em></button>`;
+}
+function diffHTML() {
+  const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
+  return `<div class="mx-mh"><h3>🤖 เลือกระดับความยาก</h3><button class="mx-x" data-act="close">✕</button></div>
+    ${Object.keys(B.levels).map(k => { const L = B.levels[k];
+      return `<button class="mx-mode mx-lv ${k === lastLevel ? 'last' : ''}" data-act="pickDiff" data-lv="${k}"><b>${L.icon}</b>
+        <span><strong>${esc(L.name)}</strong><small>${esc(L.desc)}</small>
+        <small class="mx-rw">🏆 ชนะ ${rw(L.win)} · 💔 แพ้ ${rw(L.lose)}</small></span></button>`; }).join('')}
+    <div class="mx-dim-t">ยอมแพ้กลางเกม = ไม่ได้เหรียญและเพชรเลย</div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="modeBack">‹ กลับ</button></div>`;
+}
+
+function needDeckHTML() {
+  const v = validateDeck(S.deck), er = v.errs.slice(0, 3).map(e => `<li>${esc(e)}</li>`).join('');
+  return `<div class="mx-mh"><h3>🃏 ยังเข้าเกมไม่ได้</h3><button class="mx-x" data-act="close">✕</button></div>
+    <p class="mx-desc">ต้องจัดเด็คในคลังให้ครบ <b>${CONFIG.deck.size} ใบ</b> และถูกกฎก่อน จึงจะเริ่มเล่นได้</p>
+    <ul class="mx-ul">${er}</ul>
+    <div class="mx-row">${Object.keys(S.owned).length ? '' : '<button class="mx-btn alt" data-act="nav" data-p="gacha">✨ ไปสุ่มกาชา</button>'}<button class="mx-btn" data-act="nav" data-p="deck">ไปจัดเด็ค</button></div>`;
+}
+
+function act(a, d, el) {
+  switch (a) {
+    case 'nav': go(d.p); break;
+    case 'claimdaily': claimDaily(d.id); break;
+    case 'shopview': ensureShop(); openModal(shopInspectHTML(+d.i)); break;
+    case 'shopbuy': buyShop(+d.i); break;
+    case 'close': closeModal(); break;
+    case 'battle': openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML()); break;
+    case 'modeAI': openModal(diffHTML()); break;
+    case 'modeBack': openModal(modeHTML()); break;
+    case 'pickDiff': startBattle(d.lv); break;
+    case 'inspect': if (d.k) openModal(inspectHTML(d.k)); break;
+    case 'add': { const w = whyCannotAdd(d.k); if (w) return toast(w); S.deck.push(d.k); S.deck.sort(byCostName); save(); renderView(true); openModal(inspectHTML(d.k)); break; }
+    case 'rem': { const i = S.deck.lastIndexOf(d.k); if (i >= 0) S.deck.splice(i, 1); save(); renderView(true); openModal(inspectHTML(d.k)); break; }
+    case 'filter': UI.deck[d.f] = d.v; renderView(true); break;
+    case 'colfilter': UI.col.rar = d.v; renderView(true); break;
+    case 'autofill': autoFill(); save(); renderView(true); toast('เติมเด็คอัตโนมัติแล้ว'); break;
+    case 'cleardeck': S.deck = []; save(); renderView(true); break;
+    case 'banner': UI.gacha.banner = d.v; renderView(true); break;
+    case 'pull': doPull(+d.n); break;
+    case 'rates': openModal(ratesHTML()); break;
+    case 'rules': showRules(d.t); break;
+    case 'combo': UI.combo[d.id] = !UI.combo[d.id]; renderView(true); break;
+    case 'pickShow': openModal(pickShowHTML()); break;
+    case 'setshow': S.showcase = d.k; save(); closeModal(); renderView(true); break;
+    case 'settings': openModal(settingsHTML()); break;
+    case 'auth': openModal(authHTML()); break;
+    case 'login': googleLogin(); break;
+    case 'logout': googleLogout(); break;
+    case 'cloudsync': cloudWrite().then(ok => { toast(ok ? '☁ ซิงก์แล้ว' : 'ซิงก์ไม่สำเร็จ'); if (modalEl && modalEl.classList.contains('on')) openModal(authHTML()); }); break;
+    case 'savesettings': {
+      const nm = ($('#mx-name', root).value || '').trim(); if (nm) S.name = nm.slice(0, 16);
+      save(); renderTop(); closeModal(); toast('บันทึกแล้ว'); break; }
+    case 'devgrant': S.gold += 1000; S.gems += 3000; S.tickets += 10; save(); renderTop(); toast('เติมทรัพยากรแล้ว'); break;
+    case 'reset': if (confirm('ล้างข้อมูลทั้งหมด (คลังการ์ด เด็ค ทรัพยากร)?')) { S = defaultState(); S.deck = []; S.showcase = bestOwnedUnit(); UI.gacha.banner = 'newbie'; save(); closeModal(); renderTop(); renderView(); } break;
+  }
+}
+
+/* =====================================================================
+   9. BOOT + จุดเชื่อมกับเกมเดิม
+   ===================================================================== */
+const CSS = `
+#mhx{position:fixed;inset:0;z-index:200;display:none;flex-direction:column;color:#e8e2cf;font:14px/1.4 system-ui,'Noto Sans Thai',sans-serif;
+ background:radial-gradient(ellipse at 50% -10%,#2a3a1f 0,#0f140b 55%,#070806 100%);padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+#mhx.on{display:flex}
+#mhx *{box-sizing:border-box}
+#mhx button{flex:none;background:none;border:0;border-radius:0;padding:0;margin:0;color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#mhx button:disabled{opacity:.4;cursor:default}
+#mhx h2,#mhx h3,#mhx p{margin:0}
+#mhx small{opacity:.75}
+/* top bar */
+#mx-top{display:flex;align-items:center;gap:8px;padding:8px 10px;background:linear-gradient(#1b2415,#10150c);border-bottom:1px solid #7a6226}
+.mx-name{font-weight:700;color:#c9a24b;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mx-res{display:flex;gap:10px;margin-left:auto;font-weight:700;font-size:13px}
+.mx-res span{background:#0008;border:1px solid #7a622688;border-radius:12px;padding:2px 8px;white-space:nowrap}
+.mx-gear{font-size:20px!important;color:#c9a24b!important}
+#mhx .mx-auth-pill{padding:5px 8px;border:1px solid #c9a24b;border-radius:14px;background:#0007;color:#f0cf72;font-size:11px;font-weight:800;white-space:nowrap}
+#mhx .mx-auth-pill.signed{border-color:#6eaa70;color:#a7e5a2}
+.mx-auth-intro{font-size:13px;line-height:1.65;margin:4px 0 12px!important}
+.mx-auth-warn{padding:10px;border:1px solid #a87935;border-radius:8px;background:#352512;color:#f5d69a;font-size:12px;line-height:1.7;margin:10px 0}
+.mx-auth-error{color:#ff9c8b;font-size:12px;margin-top:10px!important;overflow-wrap:anywhere}
+.mx-auth-profile{display:flex;align-items:center;gap:12px;padding:10px;background:#0005;border:1px solid #6eaa7066;border-radius:10px;margin-bottom:10px}
+.mx-auth-profile img,.mx-auth-profile>span{width:48px;height:48px;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#27321e;font-size:24px}
+.mx-auth-profile div{min-width:0;display:flex;flex-direction:column;gap:3px;overflow-wrap:anywhere}
+.mx-auth-profile small{font-size:11px}
+#mhx .mx-google{width:100%;margin:8px 0 10px;background:linear-gradient(#f4f0e8,#d8d0c1);color:#202018}
+/* view */
+#mx-view{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch}
+.mx-pg{padding:12px 12px 20px;max-width:720px;margin:0 auto;animation:mxin .25s ease-out}
+@keyframes mxin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.mx-page-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.mx-page-h h2{font-size:18px;color:#c9a24b;letter-spacing:.3px}
+.mx-h-btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.mx-panel{background:linear-gradient(#171d11,#10150c);border:1px solid #7a622666;border-radius:10px;padding:10px;margin-bottom:12px;box-shadow:0 2px 10px #0008}
+.mx-panel h3{font-size:14px;color:#c9a24b;margin-bottom:8px}
+.mx-empty{grid-column:1/-1;opacity:.6;text-align:center;padding:16px 4px}
+/* buttons */
+#mhx .mx-btn{flex:1;background:linear-gradient(#c9a24b,#7a6226);color:#111;font-weight:800;border-radius:8px;padding:10px 12px;text-align:center}
+#mhx .mx-btn.alt{background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf}
+#mhx .mx-btn.red{background:linear-gradient(#a8402c,#6e2418);color:#fff}
+#mhx .mx-mini{background:#1f4a2e;border:1px solid #7a6226;border-radius:14px;padding:5px 10px;font-size:12px;font-weight:700}
+#mhx .mx-link{color:#c9a24b;text-decoration:underline;font-size:12px;padding:2px 4px}
+.mx-row{display:flex;gap:8px;margin-top:10px}
+.mx-warn{margin-top:8px;padding:6px 8px;border:1px solid #c0462f;background:#c0462f22;border-radius:6px;font-size:12px;color:#f3b4a6}
+.mx-dim-t{display:block;opacity:.65;margin-top:6px;font-size:11px}
+.mx-chip{display:inline-block;padding:1px 8px;margin:2px 3px 2px 0;border-radius:10px;font-size:11px;font-weight:700;border:1px solid var(--cc);color:#f2ecd8;background:#0006}
+.mx-bar{height:8px;border-radius:5px;background:#0009;border:1px solid #7a622666;overflow:hidden;margin:6px 0}
+.mx-bar i{display:block;height:100%;background:linear-gradient(90deg,#2e9b4f,#8fe08f);transition:width .4s}
+.mx-bar.gold i{background:linear-gradient(90deg,#7a6226,#f0cf72)}
+.mx-bar.sm{height:6px;margin:0}
+/* nav */
+#mx-nav{display:flex;background:linear-gradient(#10150c,#070806);border-top:1px solid #7a6226}
+#mx-nav button{flex:1;padding:7px 2px 8px;font-size:11px;opacity:.7;display:flex;flex-direction:column;align-items:center;gap:1px}
+#mx-nav button b{font-size:19px;font-weight:400}
+#mx-nav button.on{opacity:1;color:#c9a24b;background:linear-gradient(#c9a24b22,transparent);box-shadow:inset 0 2px 0 #c9a24b}
+/* cards (ใช้คลาส .card/.art-* ของเกมเดิม — ปรับเฉพาะขนาดภายใน #mhx) */
+#mhx .card{flex:none;width:100%;height:auto;aspect-ratio:965/1630;margin:0;cursor:pointer}
+#mhx .card .c{pointer-events:none}
+.mx-tile{position:relative;min-width:0}
+.mx-tile .mx-cnt,.mx-tile .mx-sub{position:absolute;right:2px;bottom:2px;font-style:normal;font-size:11px;font-weight:800;background:#000b;border:1px solid #c9a24b;border-radius:8px;padding:0 5px;color:#f0cf72;z-index:4}
+.mx-tile .mx-sub{left:2px;right:auto;bottom:auto;top:2px;font-size:10px;border-color:#7a6226;color:#e8e2cf}
+.mx-tile .mx-new{position:absolute;left:2px;top:2px;font-style:normal;font-size:10px;font-weight:900;background:#d0452f;color:#fff;border-radius:6px;padding:0 5px;z-index:4;animation:mxpulse 1s infinite alternate}
+@keyframes mxpulse{to{transform:scale(1.15)}}
+.mx-dim{opacity:.45}
+.mx-lock .card{filter:grayscale(1) brightness(.16);opacity:.75}
+.mx-lock .card .c,.mx-lock .card .pl,.mx-lock .card .pr,.mx-lock .card .n,.mx-lock .card .s{visibility:hidden}
+.mx-q{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:26px;color:#8a8a7a;z-index:4;pointer-events:none}
+.mx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:7px}
+.mx-grid-s{grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:6px;margin-top:8px}
+/* lobby */
+.mx-show{position:relative;display:flex;flex-direction:column;align-items:center;padding:14px 0 6px;--rc:#c9a24b}
+.mx-show-glow{position:absolute;top:8%;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,var(--rc) 0,transparent 68%);opacity:.32;animation:mxglow 3.2s ease-in-out infinite alternate}
+@keyframes mxglow{to{transform:scale(1.15);opacity:.5}}
+.mx-show-card{position:relative;width:min(46vw,190px);filter:drop-shadow(0 8px 18px #000c);animation:mxfloat 4s ease-in-out infinite;cursor:pointer}
+#mhx .mx-show-card .card{font-size:calc(min(46vw,190px)*.13)}
+#mhx .mx-show-card .card.art .pl,#mhx .mx-show-card .card.art .pr{font-size:calc(min(46vw,190px)*.12)}
+@keyframes mxfloat{50%{transform:translateY(-7px)}}
+.mx-empty-card{position:relative;width:min(46vw,190px);aspect-ratio:965/1630;max-height:300px;display:flex;align-items:center;justify-content:center;font-size:64px;color:#c9a24b;border:2px dashed #7a6226;border-radius:12px;background:#0006;opacity:.7}
+.mx-show-name{margin-top:12px;font-size:20px;font-weight:800;color:#f0cf72;text-shadow:0 2px 6px #000}
+.mx-show-sub{margin-top:2px}
+.mx-battle-wrap{text-align:center;margin:8px 0 14px}
+#mhx .mx-battle{width:100%;max-width:340px;padding:16px 10px;font-size:22px;font-weight:900;letter-spacing:.5px;color:#1a0d05;border-radius:14px;background:linear-gradient(#f0b24a,#c0462f);border:2px solid #f0cf72;box-shadow:0 0 0 2px #000,0 6px 20px #c0462f77;animation:mxbat 1.8s ease-in-out infinite alternate}
+@keyframes mxbat{to{box-shadow:0 0 0 2px #000,0 6px 30px #f0b24a99}}
+.mx-battle span{margin-right:6px}
+.mx-battle.locked{filter:grayscale(.85);opacity:.75;animation:none!important}
+.mx-deckline{margin-top:8px;font-size:12px}
+.mx-deckline.ok{color:#8fe08f}.mx-deckline.warn{color:#f3b4a6}
+.mx-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#mhx .mx-navtile{background:linear-gradient(#1c2616,#10150c);border:1px solid #7a6226;border-radius:10px;padding:12px 6px;font-weight:700;display:flex;flex-direction:column;align-items:center;gap:2px}
+.mx-navtile b{font-size:26px;font-weight:400}
+/* deck */
+.mx-deckstat{display:flex;justify-content:space-around;text-align:center}
+.mx-deckstat b{font-size:20px;color:#f0cf72;display:block}
+.mx-deckstat b i{font-style:normal;font-size:13px;opacity:.8}
+.mx-deckstat .okc{color:#8fe08f}.mx-deckstat .badc{color:#f3b4a6}
+.mx-deckstat small{font-size:10px}
+.mx-seggrp{display:flex;gap:5px;overflow-x:auto;padding:3px 0;margin-bottom:4px;scrollbar-width:none}
+.mx-seggrp::-webkit-scrollbar{display:none}
+#mhx .mx-seg{flex:none;padding:4px 10px;border-radius:14px;border:1px solid #7a622688;background:#0007;font-size:12px;white-space:nowrap}
+#mhx .mx-seg.on{background:linear-gradient(#c9a24b,#7a6226);color:#111;font-weight:800}
+/* gacha */
+.mx-banner{border-radius:12px;padding:12px;margin-bottom:12px;border:1px solid #c9a24b;background:radial-gradient(circle at 50% 0,#5a3a1c,#1c1208);box-shadow:0 0 20px #c9a24b44}
+.mx-banner-t{font-size:18px;font-weight:900;color:#f0cf72;text-align:center}
+.mx-banner-s{font-size:12px;text-align:center;opacity:.85;margin-bottom:8px}
+.mx-banner-cards{display:flex;justify-content:center;gap:10px}
+.mx-banner-cards .mx-tile{width:28%;max-width:110px}
+.mx-pity{display:flex;justify-content:space-between;font-size:13px}
+.mx-pity b{color:#f0cf72}
+.mx-pullrow{display:flex;gap:10px;margin-top:12px}
+#mhx .mx-pull{flex:1;padding:12px 6px;border-radius:12px;background:linear-gradient(#2c5a3a,#1f4a2e);border:1px solid #7a6226;display:flex;flex-direction:column;gap:2px}
+#mhx .mx-pull.big{background:linear-gradient(#f0b24a,#b8701f);color:#1a0d05;border:2px solid #f0cf72}
+.mx-pull b{font-size:16px}.mx-pull small{font-size:11px}
+.mx-reveal .mx-rv{animation:mxflip .5s ease-out both}
+@keyframes mxflip{from{opacity:0;transform:rotateY(90deg) scale(.7)}to{opacity:1;transform:none}}
+.mx-rv.t-apex .mx-tile,.mx-rv.t-disaster .mx-tile{filter:drop-shadow(0 0 8px #f0cf72)}
+.mx-tbl{width:100%;border-collapse:collapse;margin-bottom:8px}
+.mx-tbl th,.mx-tbl td{padding:5px 6px;border-bottom:1px solid #7a622644;text-align:left}
+.mx-ul{margin:6px 0 0;padding-left:18px;font-size:12px;opacity:.9}
+/* collection */
+.mx-progs{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0}
+.mx-prog{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;font-size:11px}
+/* shop */
+.mx-shop-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px 10px}
+.mx-shopitem{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
+.mx-shopitem .mx-tile{width:100%}
+#mhx .mx-shopitem .mx-btn{width:100%;flex:none;padding:7px 4px;font-size:13px}
+.mx-shopitem.t-apex .mx-tile{filter:drop-shadow(0 0 6px #e8b03a99)}
+.mx-shopitem.t-disaster .mx-tile{filter:drop-shadow(0 0 10px #d0452f)}
+.mx-shopitem.sold{opacity:.55}
+.mx-shop-price{margin-top:6px}
+.mx-shop-hot{margin-top:8px;padding:6px 8px;border-radius:6px;border:1px solid #d0452f;background:#d0452f22;color:#f3b4a6;font-weight:700;font-size:12.5px}
+/* daily missions */
+.mx-daily-tile{grid-column:1/-1;border-color:#c9a24b!important;background:linear-gradient(110deg,#3a2b12,#171d11)!important}
+.mx-daily-item{padding:9px 0;border-bottom:1px solid #7a622644}.mx-daily-item:last-child{border-bottom:0}
+.mx-daily-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.mx-daily-top b{color:#f0cf72;font-size:13px}.mx-daily-top strong{color:#f0cf72;white-space:nowrap}
+.mx-daily-item p{font-size:11.5px;opacity:.8;margin-top:3px!important}.mx-daily-foot{display:flex;align-items:center;justify-content:space-between;gap:10px}.mx-daily-foot .mx-btn{padding:6px 12px;max-width:110px;font-size:12px}
+.mx-daily-login{display:flex;align-items:center;gap:10px}.mx-daily-login>span{font-size:28px}.mx-daily-login div{flex:1;display:flex;flex-direction:column}.mx-daily-login b{color:#8fe08f;font-size:13px}.mx-daily-login small{font-size:11px}.mx-daily-login>strong{font-size:12px;color:#8fe08f}
+/* modal */
+#mx-modal{position:absolute;inset:0;z-index:5;display:none;align-items:flex-end;justify-content:center;background:#000a}
+#mx-modal.on{display:flex}
+.mx-sheet{width:100%;max-width:560px;max-height:88%;overflow-y:auto;background:linear-gradient(#1a2214,#0e120a);border:1px solid #c9a24b;border-bottom:0;border-radius:16px 16px 0 0;padding:12px 12px 18px;animation:mxup .22s ease-out}
+@keyframes mxup{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.mx-mh{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.mx-mh h3{font-size:16px;color:#f0cf72}
+#mhx .mx-x{font-size:18px;width:30px;height:30px;border-radius:50%;background:#0008;border:1px solid #7a6226}
+.mx-insp{display:flex;gap:12px}
+.mx-insp-card{flex:0 0 38%;max-width:170px}
+.mx-insp-info{flex:1;min-width:0}
+.mx-stats{display:flex;gap:12px;margin:4px 0;font-weight:700}
+.mx-stats b{color:#f0cf72}
+.mx-desc{font-size:12px;line-height:1.5;margin:6px 0;opacity:.95}
+.mx-own{font-size:12px;opacity:.85}
+.mx-tabs{display:flex;gap:6px;margin-bottom:8px}
+#mhx .mx-tab{flex:1;padding:8px;border-radius:8px;background:#0007;border:1px solid #7a622688;font-weight:700}
+#mhx .mx-tab.on{background:linear-gradient(#c9a24b,#7a6226);color:#111}
+.mx-rule{margin-bottom:9px}.mx-rule b{color:#f0cf72;font-size:13px}.mx-rule p{font-size:12.5px;line-height:1.55;opacity:.95;margin-top:2px}
+.mx-stat{display:flex;gap:10px;align-items:flex-start;margin-bottom:7px;font-size:12.5px}
+.mx-stat>span{font-size:22px;width:30px;text-align:center}.mx-stat b{color:#f0cf72}
+.mx-fld{display:block;font-size:12px;margin-bottom:10px}
+.mx-fld input{display:block;width:100%;margin-top:4px;padding:9px;border-radius:8px;border:1px solid #7a6226;background:#0009;color:#e8e2cf;font:inherit}
+.mx-chk{display:flex;gap:8px;align-items:center;font-size:13px}
+/* combos */
+.mx-cycle{margin-top:8px;padding:8px;border-radius:8px;background:#0006;border:1px dashed #7a6226;font-size:12.5px;line-height:1.6}
+.mx-combo{border:1px solid #7a622655;border-radius:8px;margin-bottom:7px;background:#0a0d07;overflow:hidden}
+#mhx .mx-combo-h{width:100%;display:flex;align-items:center;gap:9px;padding:8px 10px;text-align:left}
+.mx-combo.open .mx-combo-h{background:#c9a24b1a}
+.mx-cic{width:34px;height:34px;border-radius:50%;background:#0009;border:1px solid #c9a24b;display:flex;align-items:center;justify-content:center;font-size:19px;overflow:hidden;flex:none}
+.mx-cic img{width:100%;height:100%;object-fit:cover}
+.mx-combo-h b{font-size:14px}.mx-combo-h small{margin-left:auto;font-size:11px}.mx-combo-h i{font-style:normal;color:#c9a24b}
+.mx-combo-b{padding:4px 10px 10px}
+.mx-tier{display:flex;gap:9px;margin:7px 0;font-size:12.5px}
+.mx-tier>i{flex:none;font-style:normal;font-size:10px;font-weight:800;background:#c9a24b;color:#111;border-radius:6px;padding:2px 6px;height:max-content}
+.mx-tier b{color:#f0cf72;font-size:12px}.mx-tier p{opacity:.95;line-height:1.45}
+.mx-mons{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px}
+#mhx .mx-mon{padding:3px 9px;border-radius:12px;background:#1f4a2e;border:1px solid #7a6226;font-size:11.5px}
+#mhx .mx-mon.off{opacity:.45;background:#222}
+#mx-toast{position:absolute;left:50%;bottom:72px;transform:translateX(-50%) translateY(10px);background:#000d;border:1px solid #c9a24b;color:#f0cf72;padding:8px 14px;border-radius:18px;font-size:13px;opacity:0;pointer-events:none;transition:.2s;z-index:9;max-width:90%;text-align:center}
+#mx-toast.on{opacity:1;transform:translateX(-50%)}
+/* mode select */
+#mhx .mx-mode{width:100%;display:flex;align-items:center;gap:12px;text-align:left;padding:12px;margin-bottom:9px;border-radius:12px;background:linear-gradient(#1c2616,#10150c);border:1px solid #7a6226;position:relative}
+#mhx .mx-mode>b{font-size:28px;font-weight:400;width:40px;text-align:center}
+#mhx .mx-mode strong{display:block;font-size:16px;color:#f0cf72}
+#mhx .mx-mode small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+#mhx .mx-mode .mx-rw{color:#8fe08f;opacity:1}
+#mhx .mx-mode.last{border-color:#f0cf72;box-shadow:0 0 10px #c9a24b55}
+#mhx .mx-mode:disabled{opacity:.5;filter:grayscale(.7)}
+#mhx .mx-soon{position:absolute;right:10px;top:10px;font-style:normal;font-size:11px;font-weight:800;background:#c9a24b;color:#111;border-radius:10px;padding:2px 8px}
+/* surrender (อยู่นอก #mhx) */
+#mx-sur-btn{display:none;position:fixed;z-index:150;padding:6px 10px;border-radius:14px;border:1px solid #c0462f;background:#000a;color:#f3b4a6;font:700 12px system-ui,'Noto Sans Thai',sans-serif}
+#mx-sur{display:none;position:fixed;inset:0;z-index:300;align-items:center;justify-content:center;background:#000b;font-family:system-ui,'Noto Sans Thai',sans-serif}
+#mx-sur.on{display:flex}
+.mx-sur-box{width:min(86vw,340px);padding:18px;border-radius:14px;text-align:center;color:#e8e2cf;background:linear-gradient(#1a2214,#0e120a);border:1px solid #c9a24b}
+.mx-sur-box h3{margin:0 0 8px;color:#f0cf72;font-size:18px}
+.mx-sur-box p{margin:0 0 14px;font-size:14px;line-height:1.6}
+.mx-sur-box b{color:#f3b4a6}
+.mx-sur-row{display:flex;gap:10px}
+.mx-sur-row button{flex:1;padding:10px;border-radius:8px;border:0;font:800 14px inherit;color:#fff;background:linear-gradient(#2c5a3a,#1f4a2e)}
+.mx-sur-row button#mx-sur-yes{background:linear-gradient(#a8402c,#6e2418)}
+`;
+
+function build() {
+  const st = document.createElement('style'); st.id = 'mhui-css'; st.textContent = CSS;
+  (document.head || document.documentElement).appendChild(st);
+  root = document.createElement('div'); root.id = 'mhx';
+  root.innerHTML = '<div id="mx-top"></div><div id="mx-view"></div><div id="mx-nav"></div><div id="mx-modal"></div><div id="mx-toast"></div>';
+  document.body.appendChild(root);
+  topEl = $('#mx-top', root); viewEl = $('#mx-view', root); modalEl = $('#mx-modal', root);
+  root.addEventListener('click', e => {
+    if (e.target === modalEl) return closeModal();
+    const t = e.target.closest('[data-act]'); if (!t || !root.contains(t)) return;
+    act(t.dataset.act, t.dataset, t);
+  });
+}
+
+/* ---- เชื่อมกับเกม ---- */
+const API = {
+  version: '1.0',
+  config: CONFIG,
+  show() { closeModal(); root.classList.add('on'); renderTop(); renderView(true); },
+  hide() { root.classList.remove('on'); },
+  getDeck() { return S.deck.slice(); },
+  startBattle
+};
+let lastLevel = CONFIG.battle.defaultLevel;
+function startBattle(lv) {
+  if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
+  if (lv && CONFIG.battle.levels[lv]) lastLevel = lv;
+  closeModal(); API.hide();
+  try { if (typeof window.startGame === 'function') window.startGame(); }
+  catch (e) { console.error('[MHUI] startGame error', e); API.show(); }
+}
+function hookGame() {
+  /* (3) ให้เกมใช้เด็คของผู้เล่นแทน mkDeck() เดิม — เฉพาะฝั่งผู้เล่น (เรียกครั้งแรกใน startGame) และเฉพาะเมื่อเด็คถูกกฎ */
+  try {
+    if (typeof window.mkDeck === 'function' && typeof window.startGame === 'function' && !window.mkDeck.__mhui) {
+      const _mk = window.mkDeck, _sg = window.startGame; let calls = 0;
+      const mk = function () {
+        const base = _mk.apply(this, arguments);
+        if (CONFIG.applyDeckToGame && calls++ === 0 && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
+        return base;
+      };
+      mk.__mhui = 1; window.mkDeck = mk;
+      window.startGame = function () { calls = 0; return _sg.apply(this, arguments); };
+    }
+  } catch (e) { console.warn('[MHUI] deck hook skipped', e); }
+  /* (2) ปุ่มกลับล็อบบี้ในหน้าจอจบเกม (#ov) */
+  try {
+    const ov = document.getElementById('ov');
+    if (ov && !document.getElementById('mx-backlobby')) {
+      const b = document.createElement('button'); b.id = 'mx-backlobby'; b.textContent = '🏠 กลับล็อบบี้';
+      b.style.cssText = 'margin-top:4px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf';
+      b.onclick = () => { ov.style.display = 'none'; API.show(); };
+      ov.appendChild(b);
+    }
+  } catch (e) {}
+}
+
+/* ---- ระดับความยาก + รางวัลหลังจบเกม + ปุ่มยอมแพ้ ---- */
+function curG() { try { return G; } catch (e) { return null; } }
+function hookBattle() {
+  /* ใช้ระดับความยากตอนเริ่มเกม: จำกัดระดับยูนิตที่ AI ลงได้ (เลือด/Cost AI เท่าผู้เล่น) */
+  const maxIdx = lv => RARITY.indexOf((CONFIG.battle.levels[lv] || CONFIG.battle.levels.normal).aiMax);
+  const aiAllowed = (key, lv) => { const c = CARDS[key]; return !c || c.k !== 'm' || RARITY.indexOf(c.r) <= maxIdx(lv); };
+  try {
+    const _sg = window.startGame;
+    window.startGame = function () {
+      const r = _sg.apply(this, arguments);
+      try {
+        const g = curG();
+        if (g && g.p) {
+          g._mxLv = lastLevel; g._mxDone = false;
+          /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) */
+          const P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, lastLevel));
+          const fix = k => aiAllowed(k, lastLevel) ? k : ok[Math.floor(Math.random() * ok.length)];
+          if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
+          if (typeof window.render === 'function') window.render();
+        }
+        clearReward();
+      } catch (e) { console.warn('[MHUI] difficulty skipped', e); }
+      return r;
+    };
+    /* กันไว้อีกชั้น: AI ไม่เลือกลงยูนิตที่เกินระดับ */
+    const _ao = window.aiOk;
+    if (typeof _ao === 'function') window.aiOk = function (key) {
+      const g = curG();
+      if (g && g._mxLv && !aiAllowed(key, g._mxLv)) return false;
+      return _ao.apply(this, arguments);
+    };
+  } catch (e) { console.warn('[MHUI] battle hook skipped', e); }
+
+  /* ปุ่มยอมแพ้ + หน้ายืนยัน */
+  const sb = document.createElement('button'); sb.id = 'mx-sur-btn'; sb.textContent = '🏳 ยอมแพ้';
+  sb.style.cssText = CONFIG.battle.surrenderBtnCss; sb.onclick = () => { surDlg.classList.add('on'); };
+  document.body.appendChild(sb);
+  const surDlg = document.createElement('div'); surDlg.id = 'mx-sur';
+  surDlg.innerHTML = `<div class="mx-sur-box"><h3>🏳 ยอมแพ้?</h3>
+    <p>ถ้ายอมแพ้ตอนนี้ จะ<b>ไม่ได้รับเหรียญและเพชรเลย</b><br><small>(เผลอกดเริ่มเกม? กดยอมแพ้เพื่อกลับล็อบบี้ได้เลย)</small></p>
+    <div class="mx-sur-row"><button id="mx-sur-no">สู้ต่อ</button><button id="mx-sur-yes">ยอมแพ้</button></div></div>`;
+  document.body.appendChild(surDlg);
+  document.getElementById('mx-sur-no').onclick = () => surDlg.classList.remove('on');
+  document.getElementById('mx-sur-yes').onclick = () => {
+    surDlg.classList.remove('on');
+    const g = curG(); if (!g || g.over) return;
+    g.over = true; g._mxDone = true;
+    try { sel = null; } catch (e) {}
+    const t = document.getElementById('ovt'); if (t) t.textContent = 'ยอมแพ้ 🏳';
+    showReward('surrender', g);
+    const ov = document.getElementById('ov'); if (ov) ov.style.display = 'flex';
+  };
+
+  /* ตรวจจบเกม → ให้รางวัล (ครั้งเดียวต่อเกม) + ซ่อน/แสดงปุ่มยอมแพ้ */
+  setInterval(() => {
+    const g = curG();
+    sb.style.display = (g && g.p && !g.over && !root.classList.contains('on')) ? 'block' : 'none';
+    if (g && g.p && g.over && !g._mxDone) { g._mxDone = true; showReward(g.p[0].hp <= 0 ? 'lose' : 'win', g); }
+  }, 250);
+}
+function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
+function showReward(res, g) {
+  recordDailyBattle(res, g);
+  const B = CONFIG.battle, L = B.levels[g._mxLv] || B.levels.normal;
+  const r = res === 'surrender' ? B.surrender : L[res];
+  S.gold += r.gold; S.gems += r.gems; save(); try { renderTop(); } catch (e) {}
+  clearReward();
+  const t = document.getElementById('ovt'); if (!t) return;
+  const lbl = res === 'win' ? '🏆 รางวัลชัยชนะ' : res === 'lose' ? '💔 รางวัลปลอบใจ' : '🏳 ยอมแพ้ — ไม่ได้รับรางวัล';
+  const el = document.createElement('div'); el.id = 'mx-reward';
+  el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
+  el.innerHTML = `${lbl}<br>` + (res === 'surrender' ? '' : `<b>🪙 +${r.gold} &nbsp; 💎 +${r.gems}</b><br>`) + `<small style="opacity:.75">ระดับ: ${esc(L.name)}</small>`;
+  t.insertAdjacentElement('afterend', el);
+}
+
+function boot() {
+  load(); build(); hookGame(); hookBattle();
+  root.classList.add('on'); renderTop(); renderView();
+  initFirebaseAuth();
+  window.MHUI = API;
+}
+if (document.body) boot(); else document.addEventListener('DOMContentLoaded', boot);
+
+})();
