@@ -93,7 +93,7 @@ function firebaseConfigured() {
     !/ใส่_|YOUR_|<|>/.test(Object.values(FIREBASE_CONFIG).join(' ')));
 }
 async function initFirebaseAuth() {
-  if (!firebaseConfigured()) { AUTH.ready = true; return; }
+  if (!firebaseConfigured()) { AUTH.ready = true; updateGate(); return; }
   try {
     const [appSDK, authSDK, fsSDK] = await Promise.all([
       import('https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js'),
@@ -109,8 +109,8 @@ async function initFirebaseAuth() {
     authSDK.onAuthStateChanged(AUTH.auth, user => {
       AUTH.user = user || null;
       AUTH.ready = true;
-      AUTH.synced = false;
-      renderTop();
+      AUTH.synced = false; AUTH.syncErr = '';
+      renderTop(); updateGate();
       if (user) cloudAttach(user);
       else if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
     });
@@ -118,7 +118,7 @@ async function initFirebaseAuth() {
     AUTH.ready = true;
     AUTH.error = authErrorText(e);
     console.error('[MHUI] Firebase init error', e);
-    renderTop();
+    renderTop(); updateGate();
   }
 }
 function authErrorText(e) {
@@ -128,7 +128,10 @@ function authErrorText(e) {
   if (code.includes('popup')) return 'การเข้าสู่ระบบไม่สำเร็จ กรุณาลองใหม่';
   return (e && e.message) ? String(e.message).slice(0, 180) : 'เกิดข้อผิดพลาดในการเชื่อมต่อ Firebase';
 }
+/* เบราว์เซอร์ในแอปแชต (Messenger/LINE/Instagram ฯลฯ) — Google ไม่อนุญาตให้ล็อกอินในนั้น */
+const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|Messenger|Instagram|Line\/|MicroMessenger|TikTok|Snapchat|; wv\)/i.test(navigator.userAgent || '');
 async function googleLogin() {
+  if (IN_APP_BROWSER) { AUTH.error = 'ล็อกอิน Google ไม่ได้ในเบราว์เซอร์ของแอปแชต — กดเมนู ⋯ แล้วเลือก "เปิดในเบราว์เซอร์" (Chrome/Safari) แล้วลองใหม่'; updateGate(); return; }
   if (!firebaseConfigured() || !AUTH.auth) return toast('ยังไม่ได้ตั้งค่า Firebase — ดู FIREBASE_SETUP.txt');
   try {
     const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = await import('https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js');
@@ -140,7 +143,7 @@ async function googleLogin() {
       if (c.includes('popup-blocked') || c.includes('operation-not-supported')) await signInWithRedirect(AUTH.auth, provider);
       else if (!c.includes('popup-closed') && !c.includes('cancelled')) throw e;
     }
-  } catch (e) { AUTH.error = authErrorText(e); openModal(authHTML()); }
+  } catch (e) { AUTH.error = authErrorText(e); updateGate(); openModal(authHTML()); }
 }
 async function googleLogout() {
   if (!AUTH.auth) return;
@@ -150,6 +153,39 @@ async function googleLogout() {
     toast('ออกจากระบบแล้ว');
   } catch (e) { AUTH.error = authErrorText(e); openModal(authHTML()); }
 }
+/* ---- LOGIN GATE: ต้องล็อกอิน Google และโหลดข้อมูลจากคลาวด์ก่อนเข้าเกม ---- */
+function buildGate() {
+  const g = document.createElement('div'); g.id = 'mx-gate';
+  g.innerHTML = '<div class="mx-gate-box"><div class="mx-gate-logo">⚔</div><h1>MH Card Game</h1><p id="mx-gate-msg"></p><div id="mx-gate-body"></div></div>';
+  document.body.appendChild(g);
+  g.addEventListener('click', e => {
+    const b = e.target.closest('[data-gate]'); if (!b) return;
+    if (b.dataset.gate === 'login') googleLogin();
+    else if (b.dataset.gate === 'retry') {
+      AUTH.error = ''; AUTH.syncErr = ''; updateGate();
+      if (AUTH.user) cloudAttach(AUTH.user); else location.reload();
+    } else if (b.dataset.gate === 'logout') googleLogout();
+  });
+  updateGate();
+}
+function updateGate() {
+  const g = document.getElementById('mx-gate'); if (!g) return;
+  if (!firebaseConfigured() || (AUTH.user && AUTH.synced)) { g.style.display = 'none'; return; }   // ยังไม่ตั้งค่า Firebase = ไม่ล็อกเกม
+  g.style.display = 'flex';
+  const msg = document.getElementById('mx-gate-msg'), body = document.getElementById('mx-gate-body');
+  const err = t => `<p class="mx-gate-err">${esc(t)}</p>`;
+  const warn = IN_APP_BROWSER ? '<div class="mx-auth-warn">⚠ ตอนนี้เปิดเกมในเบราว์เซอร์ของแอปแชต ล็อกอิน Google ไม่ได้<br>กดเมนู ⋯ มุมบน แล้วเลือก <b>เปิดในเบราว์เซอร์</b> (Chrome/Safari)</div>' : '';
+  if (!AUTH.ready) { msg.textContent = 'กำลังตรวจสอบบัญชี…'; body.innerHTML = ''; }
+  else if (!AUTH.auth) { msg.textContent = 'เชื่อมต่อระบบบัญชีไม่ได้'; body.innerHTML = err(AUTH.error || 'ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่') + '<button class="mx-btn" data-gate="retry">🔄 ลองใหม่</button>'; }
+  else if (AUTH.user) {
+    if (AUTH.syncErr) { msg.textContent = 'โหลดข้อมูลจากคลาวด์ไม่สำเร็จ'; body.innerHTML = err(AUTH.syncErr) + '<button class="mx-btn" data-gate="retry">🔄 ลองใหม่</button><button class="mx-btn alt" data-gate="logout">ออกจากระบบ</button>'; }
+    else { msg.textContent = 'กำลังโหลดข้อมูลของคุณ…'; body.innerHTML = ''; }
+  } else {
+    msg.textContent = 'เข้าสู่ระบบด้วย Google เพื่อเริ่มเล่น · เซฟข้อมูลบนคลาวด์ย้ายเครื่องได้';
+    body.innerHTML = warn + '<button class="mx-btn mx-google" data-gate="login">🌐 เข้าสู่ระบบด้วย Google</button>' + (AUTH.error ? err(AUTH.error) : '');
+  }
+}
+
 /* ---- CLOUD SAVE (Firestore: players/{uid}) ---- */
 let cloudTimer = null;
 function cloudPush(now) {
@@ -179,9 +215,10 @@ async function cloudAttach(user) {
     await cloudWrite();
     toast(c ? '☁ โหลดข้อมูลจากคลาวด์แล้ว' : '🎉 สร้างไอดีใหม่แล้ว รับตั๋วสุ่มเริ่มต้น!');
     try { renderTop(); renderView(true); } catch (e) {}
+    updateGate();
   } catch (e) {
     AUTH.syncErr = authErrorText(e); AUTH.synced = false; console.warn('[MHUI] cloud load failed', e);
-    toast('ซิงก์คลาวด์ไม่สำเร็จ — ใช้ข้อมูลในเครื่องไปก่อน');
+    toast('โหลดข้อมูลจากคลาวด์ไม่สำเร็จ'); updateGate();
   }
   if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
 }
@@ -194,9 +231,10 @@ function authHTML() {
       ${AUTH.syncErr ? `<p class="mx-auth-error">${esc(AUTH.syncErr)}</p>` : ''}
       <div class="mx-row"><button class="mx-btn alt" data-act="cloudsync">☁ ซิงก์ตอนนี้</button><button class="mx-btn red" data-act="logout">ออกจากระบบ</button></div>` :
       `<p class="mx-auth-intro">เข้าสู่ระบบด้วย Google เพื่อเซฟข้อมูลบนคลาวด์ (ย้ายเครื่องได้) และรับของไอดีใหม่: ตั๋วสุ่ม + ตู้ผู้เล่นใหม่ — ไอดีใหม่เริ่มต้นด้วยคลังการ์ดว่าง</p>
+      ${IN_APP_BROWSER ? '<div class="mx-auth-warn">⚠ ตอนนี้เปิดเกมในเบราว์เซอร์ของแอปแชต ล็อกอิน Google ไม่ได้<br>กดเมนู ⋯ มุมบน แล้วเลือก <b>เปิดในเบราว์เซอร์</b> (Chrome/Safari)</div>' : ''}
       ${configured ? `<button class="mx-btn mx-google" data-act="login">🌐 เข้าสู่ระบบด้วย Google</button>` : `<div class="mx-auth-warn">ยังไม่ได้เชื่อม Firebase โปรเจกต์ของเกม<br>1. สร้างโปรเจกต์ Firebase และเพิ่ม Web App<br>2. เปิด Google ใน Authentication → Sign-in method<br>3. ใส่ค่า Firebase Config ในไฟล์ mh-ui.js ตามคู่มือ FIREBASE_SETUP.txt</div>`}
       ${AUTH.error ? `<p class="mx-auth-error">${esc(AUTH.error)}</p>` : ''}
-      <p class="mx-dim-t">ไม่ล็อกอินก็เล่นได้ แต่ข้อมูลจะอยู่ในเครื่องนี้เท่านั้น</p>`}`;
+      <p class="mx-dim-t">ต้องล็อกอินด้วย Google จึงจะเข้าเกมได้</p>`}`;
 }
 
 /* ข้อความในหน้าต่างกฎ — แก้คำได้ที่นี่ */
@@ -992,6 +1030,18 @@ const CSS = `
 /* collection */
 .mx-progs{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0}
 .mx-prog{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;font-size:11px}
+/* login gate */
+#mx-gate{display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 50% 20%,#2a3320,#0b0f08 70%);font-family:system-ui,'Noto Sans Thai',sans-serif;color:#e8e2cf;text-align:center}
+.mx-gate-box{width:min(92vw,360px);display:flex;flex-direction:column;align-items:stretch;gap:10px}
+.mx-gate-logo{font-size:56px;line-height:1}
+.mx-gate-box h1{margin:0;font-size:26px;color:#f0cf72;letter-spacing:.5px}
+.mx-gate-box p{margin:0 0 6px;font-size:14px;line-height:1.7;opacity:.9}
+#mx-gate-body{display:flex;flex-direction:column;gap:10px}
+#mx-gate .mx-btn{width:100%;padding:12px;border-radius:10px;border:1px solid #c9a24b;background:linear-gradient(#e0b862,#b88a35);color:#1a1405;font:800 15px inherit}
+#mx-gate .mx-btn.alt{background:#1c2616;color:#f0cf72}
+#mx-gate .mx-google{background:linear-gradient(#f4f0e8,#d8d0c1);color:#202018;border-color:#d8d0c1}
+.mx-gate-err{color:#ff9c8b;font-size:12.5px;overflow-wrap:anywhere}
+#mx-gate .mx-auth-warn{padding:10px;border:1px solid #a87935;border-radius:8px;background:#352512;color:#f5d69a;font-size:12.5px;line-height:1.7}
 /* shop */
 .mx-shop-grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px 10px}
 .mx-shopitem{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:0}
@@ -1204,7 +1254,7 @@ function showReward(res, g) {
 }
 
 function boot() {
-  load(); build(); hookGame(); hookBattle();
+  load(); build(); hookGame(); hookBattle(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
   window.MHUI = API;
