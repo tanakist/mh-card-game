@@ -46,6 +46,7 @@ const CONFIG = {
       normal: { name: 'ปานกลาง', icon: '⚔',  desc: 'AI เริ่มลงยูนิตระดับ Apex ได้',                 aiMax: 'apex',     win: { gold: 220, gems: 150 }, lose: { gold: 20, gems: 10 } },
       hard:   { name: 'ยาก',     icon: '🔥', desc: 'AI ลงยูนิตระดับสูงสุด (Disaster) ได้',          aiMax: 'disaster', win: { gold: 450, gems: 300 }, lose: { gold: 20, gems: 10 } }
     },
+    friend: { win: { gold: 150, gems: 80 }, lose: { gold: 20, gems: 10 } },   // ท้าสู้เด็คเพื่อน (AI คุมเด็คของเพื่อน)
     surrender: { gold: 0, gems: 0 },                 // ยอมแพ้ = ไม่ได้รางวัล
     surrenderBtnCss: 'top:calc(8px + env(safe-area-inset-top,0px));right:8px'   // ตำแหน่งปุ่มยอมแพ้ในเกม (ย้ายได้)
   },
@@ -87,7 +88,8 @@ const FIREBASE_CONFIG = {
   messagingSenderId: '297091686518',
   appId: '1:297091686518:web:3f66e2b98552e6872b7f57'
 };
-const AUTH = { app: null, auth: null, db: null, fs: null, user: null, ready: false, error: '', synced: false, syncErr: '', lastSync: 0 };
+const AUTH = { profErr: '', app: null, auth: null, db: null, fs: null, user: null, ready: false, error: '', synced: false, syncErr: '', lastSync: 0 };
+const LIVE = { active:false, role:null, roomId:null, roomRef:null, roomData:null, roomUnsub:null, inviteUnsub:null, incoming:[], seen:{}, lastRev:0, lastSig:'', applying:false, publishTimer:null, forcePublish:false, poller:null, ending:false };
 function firebaseConfigured() {
   return !!(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.appId &&
     !/ใส่_|YOUR_|<|>/.test(Object.values(FIREBASE_CONFIG).join(' ')));
@@ -111,8 +113,8 @@ async function initFirebaseAuth() {
       AUTH.ready = true;
       AUTH.synced = false; AUTH.syncErr = '';
       renderTop(); updateGate();
-      if (user) cloudAttach(user);
-      else if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
+      if (user) { stopLiveInvites(); cloudAttach(user); listenLiveInvites(); }
+      else { stopLiveInvites(); cleanupLive(false); if (modalEl && modalEl.classList.contains('on')) openModal(authHTML()); }
     });
   } catch (e) {
     AUTH.ready = true;
@@ -198,8 +200,18 @@ async function cloudWrite() {
   try {
     await AUTH.fs.setDoc(AUTH.fs.doc(AUTH.db, 'players', AUTH.user.uid),
       { save: JSON.stringify(S), name: AUTH.user.displayName || '', updatedAt: AUTH.fs.serverTimestamp() });
-    AUTH.lastSync = Date.now(); AUTH.syncErr = ''; return true;
+    AUTH.lastSync = Date.now(); AUTH.syncErr = '';
+    profileWrite();   // โปรไฟล์สาธารณะสำหรับระบบเพื่อน (แยก ไม่กระทบการเซฟหลัก)
+    return true;
   } catch (e) { AUTH.syncErr = authErrorText(e); console.warn('[MHUI] cloud save failed', e); return false; }
+}
+async function profileWrite() {
+  if (!AUTH.user || !AUTH.fs || !S.code) return;
+  try {
+    await AUTH.fs.setDoc(AUTH.fs.doc(AUTH.db, 'profiles', AUTH.user.uid),
+      { name: String(S.name || 'นักล่า').slice(0, 16), code: S.code, deck: validateDeck(S.deck).ok ? S.deck.slice(0, 60) : [], showcase: S.showcase || '', updatedAt: AUTH.fs.serverTimestamp() });
+    AUTH.profErr = '';
+  } catch (e) { AUTH.profErr = (e && e.code) || 'error'; console.warn('[MHUI] profile write failed', e); }
 }
 async function cloudAttach(user) {
   if (!AUTH.fs || !AUTH.db) return;
@@ -211,6 +223,7 @@ async function cloudAttach(user) {
     if (c && c.v === 1) { S = c; }                                   // มีเซฟบนคลาวด์ → ใช้เซฟนั้น
     else { S = defaultState(); S.deck = []; UI.gacha.banner = 'newbie'; }   // บัญชีใหม่ → เริ่มใหม่ (ตั๋วเริ่มต้น + ตู้ผู้เล่นใหม่ แจกครั้งเดียวต่อบัญชี)
     normalizeS();
+    if (!S.code) { try { S.code = await genCode(); } catch (e) { S.code = randCode(); } save(); }
     AUTH.synced = true;
     await cloudWrite();
     toast(c ? '☁ โหลดข้อมูลจากคลาวด์แล้ว' : '🎉 สร้างไอดีใหม่แล้ว รับตั๋วสุ่มเริ่มต้น!');
@@ -313,7 +326,7 @@ let S = null;
 function defaultState() {
   const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
   return { v: 1, name: CONFIG.start.name, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
-           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false } };
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '' };
 }
 function load() {
   let s = null;
@@ -322,7 +335,7 @@ function load() {
   normalizeS();
 }
 function normalizeS() {
-  S.owned = S.owned || {};
+  S.owned = S.owned || {}; S.friends = Array.isArray(S.friends) ? S.friends : []; S.code = S.code || '';
   S.deck = (S.deck || []).filter(k => CARDS[k] && ALL_KEYS.indexOf(k) >= 0 && S.owned[k]);
   Object.keys(S.owned || {}).forEach(k => { if (ALL_KEYS.indexOf(k) < 0) delete S.owned[k]; });
   if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
@@ -742,7 +755,6 @@ function pickShowHTML() {
 function settingsHTML() {
   return `<div class="mx-mh"><h3>⚙ ตั้งค่า</h3><button class="mx-x" data-act="close">✕</button></div>
     <label class="mx-fld">ชื่อผู้เล่น<input id="mx-name" maxlength="16" value="${esc(S.name)}"></label>
-    <div class="mx-row"><button class="mx-btn alt" data-act="devgrant">🎁 เติมทรัพยากรทดสอบ</button><button class="mx-btn red" data-act="reset">♻ ล้างข้อมูลทั้งหมด</button></div>
     <div class="mx-row"><button class="mx-btn" data-act="savesettings">บันทึก</button></div>`;
 }
 
@@ -854,7 +866,7 @@ function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-ru
 function modeHTML() {
   return `<div class="mx-mh"><h3>⚔ เลือกโหมดเล่น</h3><button class="mx-x" data-act="close">✕</button></div>
     <button class="mx-mode" data-act="modeAI"><b>🤖</b><span><strong>เล่นคนเดียว (VS AI)</strong><small>ต่อสู้กับ AI · เลือกระดับความยากได้</small></span></button>
-    <button class="mx-mode" disabled><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>ออนไลน์/ต่อสู้กับผู้เล่นจริง</small></span><em class="mx-soon">เร็วๆ นี้</em></button>`;
+    <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คของเพื่อน (AI คุมเด็ค) · สู้สดๆ เร็วๆ นี้</small></span></button>`;
 }
 function diffHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
@@ -865,6 +877,231 @@ function diffHTML() {
         <small class="mx-rw">🏆 ชนะ ${rw(L.win)} · 💔 แพ้ ${rw(L.lose)}</small></span></button>`; }).join('')}
     <div class="mx-dim-t">ยอมแพ้กลางเกม = ไม่ได้เหรียญและเพชรเลย</div>
     <div class="mx-row"><button class="mx-btn alt" data-act="modeBack">‹ กลับ</button></div>`;
+}
+
+/* ---- FRIENDS: เพิ่มเพื่อนด้วยรหัส + ท้าสู้เด็คเพื่อน (Firestore: profiles/{uid}) ---- */
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const randCode = () => Array.from({ length: 6 }, () => CODE_CHARS[Math.floor(Math.random() * CODE_CHARS.length)]).join('');
+async function genCode() {
+  for (let i = 0; i < 5; i++) {
+    const c = randCode();
+    const snap = await AUTH.fs.getDocs(AUTH.fs.query(AUTH.fs.collection(AUTH.db, 'profiles'), AUTH.fs.where('code', '==', c), AUTH.fs.limit(1)));
+    if (snap.empty) return c;
+  }
+  return randCode();
+}
+function friendErr(e) {
+  const c = (e && e.code) || '';
+  if (c.includes('permission')) return 'ยังใช้ระบบเพื่อนไม่ได้ — ต้องตั้งกฎ Firestore สำหรับ profiles ก่อน';
+  return authErrorText(e);
+}
+function friendsHTML() {
+  const rows = S.friends.map(f => `<div class="mx-frow"><div><b>${esc(f.name)}</b><small> #${esc(f.code)}</small></div>
+      <div class="mx-frow-b"><button class="mx-btn" data-act="liveChallenge" data-uid="${esc(f.uid)}">⚔ ชวนสู้สด</button><button class="mx-btn alt" data-act="rmfriend" data-uid="${esc(f.uid)}">✕</button></div></div>`).join('');
+  const incoming = LIVE.incoming.map(r => `<div class="mx-frow"><div><b>⚔ ${esc(r.hostName || 'เพื่อน')} ชวนเล่นสด</b><small> ห้อง ${esc(r.code || '')}</small></div><button class="mx-btn" data-act="liveJoin" data-room="${esc(r.id)}">เข้าร่วม</button></div>`).join('');
+  return `<div class="mx-mh"><h3>👥 เล่นกับเพื่อน</h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-fmy">รหัสเพื่อนของคุณ<div class="mx-code">${esc(S.code || '…')}</div>
+      <button class="mx-btn alt" data-act="copycode">📋 คัดลอกรหัส</button></div>
+    ${incoming ? `<h4 style="margin:12px 0 6px;color:#f2cf7c">คำชวนเล่นสด</h4><div class="mx-flist">${incoming}</div>` : ''}
+    <div class="mx-fadd"><input id="mx-fcode" maxlength="6" placeholder="ใส่รหัสเพื่อน 6 ตัว" autocomplete="off" autocapitalize="characters"><button class="mx-btn" data-act="addfriend">เพิ่มเพื่อน</button></div>
+    <div class="mx-flist">${rows || '<p class="mx-dim-t">ยังไม่มีเพื่อน — ส่งรหัสของคุณให้เพื่อน แล้วใส่รหัสเพื่อนด้านบน</p>'}</div>
+    <p class="mx-dim-t">⚔ ชวนสู้สด = ทั้งสองคนเล่นเองแบบผลัดเทิร์นผ่านอินเทอร์เน็ต เพื่อนต้องออนไลน์และกดเข้าร่วมห้องก่อนเริ่มเกม</p>
+    ${AUTH.profErr ? `<p class="mx-auth-error">โปรไฟล์ยังอัปโหลดไม่ได้ (${esc(AUTH.profErr)}) — เพื่อนจะยังเห็นคุณไม่ได้จนกว่าจะตั้งกฎ Firestore</p>` : ''}`;
+}
+async function addFriend() {
+  const inp = document.getElementById('mx-fcode'), code = (inp && inp.value || '').trim().toUpperCase();
+  if (code.length !== 6) return toast('รหัสเพื่อนมี 6 ตัวอักษร');
+  if (code === S.code) return toast('นี่คือรหัสของคุณเอง');
+  if (S.friends.some(f => f.code === code)) return toast('เพิ่มเพื่อนคนนี้แล้ว');
+  if (S.friends.length >= 30) return toast('รายชื่อเพื่อนเต็มแล้ว (30 คน)');
+  try {
+    const snap = await AUTH.fs.getDocs(AUTH.fs.query(AUTH.fs.collection(AUTH.db, 'profiles'), AUTH.fs.where('code', '==', code), AUTH.fs.limit(1)));
+    if (snap.empty) return toast('ไม่พบรหัสนี้');
+    const d = snap.docs[0];
+    S.friends.push({ uid: d.id, code, name: String(d.data().name || 'ผู้เล่น').slice(0, 16) });
+    save(); openModal(friendsHTML()); toast('เพิ่มเพื่อนแล้ว');
+  } catch (e) { toast(friendErr(e)); }
+}
+async function challengeFriend(uid) {
+  if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
+  toast('กำลังโหลดเด็คของเพื่อน…');
+  try {
+    const snap = await AUTH.fs.getDoc(AUTH.fs.doc(AUTH.db, 'profiles', uid));
+    if (!snap.exists()) return toast('ไม่พบข้อมูลเพื่อน');
+    const d = snap.data(), deck = (d.deck || []).filter(k => CARDS[k] && ALL_KEYS.indexOf(k) >= 0);
+    if (deck.length < CONFIG.deck.size) return toast('เด็คของเพื่อนยังไม่พร้อม (ยังจัดเด็คไม่ครบ)');
+    const f = S.friends.find(x => x.uid === uid); if (f) f.name = String(d.name || f.name).slice(0, 16);
+    startBattle(null, { uid, name: String(d.name || 'เพื่อน').slice(0, 16), deck: deck.slice(0, CONFIG.deck.size) });
+  } catch (e) { toast(friendErr(e)); }
+}
+
+/* ===== LIVE PvP: เล่นกับเพื่อนแบบผลัดเทิร์นผ่าน Firestore ===== */
+function liveReady() { return !!(AUTH.user && AUTH.fs && AUTH.db); }
+function liveName() { return String(S.name || (AUTH.user && AUTH.user.displayName) || 'นักล่า').slice(0,16); }
+function liveRoomHTML() {
+  const d=LIVE.roomData||{}, host=LIVE.role==='host', ready=d.status==='ready';
+  return `<div class="mx-mh"><h3>⚔ ห้องต่อสู้สด</h3><button class="mx-x" data-act="liveCancel">✕</button></div>
+    <div class="mx-fmy"><div style="font-size:13px;opacity:.8">รหัสห้อง</div><div class="mx-code">${esc(d.code||'------')}</div>
+    <div style="font-size:12px;opacity:.75">${host?'รหัสนี้ใช้แจ้งอ้างอิงห้อง — เพื่อนต้องกดเข้าร่วมจากคำเชิญในเกม':'เข้าร่วมห้องแล้ว กำลังรอเจ้าของห้องเริ่มเกม'}</div></div>
+    <p class="mx-dim-t" style="text-align:center">${ready ? '✅ '+esc(d.guestName||'เพื่อน')+' เข้าร่วมห้องแล้ว' : host ? '⏳ กำลังรอเพื่อนเข้าร่วมห้อง…' : '⏳ รอเจ้าของห้องเริ่มเกม…'}</p>
+    ${host?`<div class="mx-row"><button class="mx-btn" data-act="liveStart" ${ready?'':'disabled'}>เริ่มต่อสู้</button></div>`:''}
+    <p class="mx-dim-t">เกมเป็นแบบผลัดเทิร์น ไม่ใช่การเล่นพร้อมกันในเทิร์นเดียวกัน การลงการ์ดและโจมตีจะซิงก์ไปยังอีกฝ่าย</p>`;
+}
+function stopLiveInvites() { if (LIVE.inviteUnsub) { try{LIVE.inviteUnsub()}catch(e){} LIVE.inviteUnsub=null; } LIVE.incoming=[]; }
+function listenLiveInvites() {
+  if (!liveReady() || LIVE.inviteUnsub) return;
+  try {
+    const q=AUTH.fs.query(AUTH.fs.collection(AUTH.db,'matches'),AUTH.fs.where('invitedUid','==',AUTH.user.uid));
+    LIVE.inviteUnsub=AUTH.fs.onSnapshot(q,snap=>{
+      const rows=[]; snap.forEach(doc=>{const d=doc.data();if(d.status==='waiting'&&d.hostUid!==AUTH.user.uid)rows.push(Object.assign({id:doc.id},d));});
+      const old=LIVE.incoming.map(x=>x.id).join(','); LIVE.incoming=rows;
+      rows.forEach(r=>{if(!LIVE.seen[r.id]){LIVE.seen[r.id]=1;toast('⚔ '+(r.hostName||'เพื่อน')+' ส่งคำชวนเล่นสดมาแล้ว');}});
+      if(old!==rows.map(x=>x.id).join(',') && modalEl && modalEl.classList.contains('on') && modalEl.innerHTML.includes('เล่นกับเพื่อน')) openModal(friendsHTML());
+    },e=>{console.warn('[LIVE] invite listener',e);});
+  } catch(e){console.warn('[LIVE] invite listener setup',e);}
+}
+function liveRoomRef(id) { return AUTH.fs.doc(AUTH.db,'matches',id); }
+function liveTransform(state, flip) {
+  const x=JSON.parse(JSON.stringify(state));
+  if(flip){const p=x.p[0];x.p[0]=x.p[1];x.p[1]=p;x.cur=1-(x.cur||0);}
+  const walk=v=>{if(!v||typeof v!=='object')return;if(Array.isArray(v)){v.forEach(walk);return;}Object.keys(v).forEach(k=>{if(k==='o'&&(v[k]===0||v[k]===1))v[k]=1-v[k];else walk(v[k]);});};
+  walk(x); return x;
+}
+function liveCanonicalState() { const g=curG(); if(!g)return null; const state=liveTransform(g,LIVE.role==='guest'); if(Array.isArray(state.log)&&state.log.length>40)state.log=state.log.slice(-40); return state; }
+function liveLocalState(state) { return liveTransform(state,LIVE.role==='guest'); }
+function subscribeLiveRoom(id) {
+  if(LIVE.roomUnsub){try{LIVE.roomUnsub()}catch(e){}}
+  LIVE.roomId=id; LIVE.roomRef=liveRoomRef(id);
+  LIVE.roomUnsub=AUTH.fs.onSnapshot(LIVE.roomRef,snap=>{
+    if(!snap.exists())return;
+    const d=snap.data(); LIVE.roomData=d;
+    if(d.status==='ready' && LIVE.role==='host') { openModal(liveRoomHTML()); return; }
+    if((d.status==='playing'||d.status==='finished')&&d.state){
+      if(d.updatedBy===AUTH.user.uid){LIVE.lastRev=Math.max(LIVE.lastRev,+d.rev||0);if(curG())LIVE.lastSig=JSON.stringify(curG());return;}
+      if((+d.rev||0)>LIVE.lastRev || !LIVE.active){applyLiveSnapshot(d);}
+      return;
+    }
+    if(d.status==='abandoned' && d.abandonedBy!==AUTH.user.uid){
+      const g=curG(); if(g){g.over=true;g._mxSurrenderBy=d.abandonedBy;g._mxDone=false;try{window.render()}catch(e){}}
+      toast('อีกฝ่ายยอมแพ้หรือออกจากเกมแล้ว');
+      setTimeout(()=>{if(g&&!g._mxDone){g._mxDone=true;showReward('win',g);const t=document.getElementById('ovt');if(t)t.textContent='ชนะ! อีกฝ่ายยอมแพ้';const ov=document.getElementById('ov');if(ov)ov.style.display='flex';}cleanupLive(false);},250);
+    }
+    if(d.status==='cancelled' && LIVE.active){toast('ห้องต่อสู้ถูกยกเลิก');cleanupLive(false);API.show();}
+  },e=>{console.warn('[LIVE] room listener',e);toast('เชื่อมต่อห้องต่อสู้ไม่ได้: '+authErrorText(e));});
+}
+function applyLiveSnapshot(d) {
+  if(!d.state)return;
+  LIVE.active=true; LIVE.applying=true; LIVE.lastRev=+d.rev||0;
+  try {
+    const g=liveLocalState(d.state); g._openingDeal=false; g._openingDealShown=[];
+    g._mxLv='friend'; g._mxFriend=LIVE.role==='guest'?(d.hostName||'เพื่อน'):(d.guestName||'เพื่อน');
+    if(g.over)g._mxDone=false;
+    window.G=g; window.sel=null; window.busy=false; window.fxq=[];
+    API.hide(); clearReward(); if(typeof window.render==='function')window.render();
+    LIVE.lastSig=JSON.stringify(g); if(g.over)setTimeout(()=>{LIVE.active=false;},5000);
+  } catch(e){console.error('[LIVE] apply state',e);toast('โหลดสถานะเกมจากเพื่อนไม่สำเร็จ');}
+  LIVE.applying=false;
+}
+async function createLiveRoom(uid) {
+  if(!liveReady())return toast('กรุณาเข้าสู่ระบบและเชื่อมต่อ Firebase ก่อน');
+  if(!validateDeck(S.deck).ok){openModal(needDeckHTML());return;}
+  if(LIVE.active)return toast('คุณอยู่ในห้องต่อสู้อยู่แล้ว');
+  try {
+    const f=S.friends.find(x=>x.uid===uid); if(!f)return toast('ไม่พบรายชื่อเพื่อน');
+    cleanupLive(false);
+    const ref=AUTH.fs.doc(AUTH.fs.collection(AUTH.db,'matches'));
+    const code=randCode();
+    const d={code,hostUid:AUTH.user.uid,hostName:liveName(),invitedUid:uid,guestUid:'',guestName:'',guestDeck:[],status:'waiting',state:null,rev:0,turnUid:AUTH.user.uid,createdAt:Date.now(),updatedAt:Date.now()};
+    await AUTH.fs.setDoc(ref,d);
+    LIVE.role='host';LIVE.active=false;LIVE.lastRev=0;LIVE.lastSig='';LIVE.roomData=d;
+    subscribeLiveRoom(ref.id); openModal(liveRoomHTML()); toast('ส่งคำชวนเล่นสดแล้ว');
+  } catch(e){console.error('[LIVE] create room',e);toast('สร้างห้องไม่สำเร็จ: '+authErrorText(e));}
+}
+async function joinLiveInvite(id) {
+  if(!liveReady())return toast('กรุณาเข้าสู่ระบบก่อน');
+  if(!validateDeck(S.deck).ok){openModal(needDeckHTML());return;}
+  try {
+    const ref=liveRoomRef(id),snap=await AUTH.fs.getDoc(ref);
+    if(!snap.exists())return toast('ไม่พบห้องนี้');
+    const d=snap.data();
+    if(d.status!=='waiting'||d.invitedUid!==AUTH.user.uid)return toast('คำเชิญนี้หมดอายุแล้ว');
+    await AUTH.fs.updateDoc(ref,{guestUid:AUTH.user.uid,guestName:liveName(),guestDeck:S.deck.slice(0,CONFIG.deck.size),status:'ready',updatedAt:Date.now(),updatedBy:AUTH.user.uid});
+    LIVE.role='guest';LIVE.active=false;LIVE.lastRev=0;LIVE.lastSig='';LIVE.roomData=Object.assign({},d,{guestUid:AUTH.user.uid,guestName:liveName(),status:'ready'});
+    subscribeLiveRoom(id); openModal(liveRoomHTML()); toast('เข้าร่วมห้องแล้ว รอเจ้าของห้องเริ่มเกม');
+  } catch(e){console.error('[LIVE] join room',e);toast('เข้าร่วมห้องไม่สำเร็จ: '+authErrorText(e));}
+}
+async function startLiveMatch() {
+  if(LIVE.role!=='host'||!LIVE.roomId||!LIVE.roomData||LIVE.roomData.status!=='ready')return toast('เพื่อนยังไม่ได้เข้าร่วมห้อง');
+  const d=LIVE.roomData;
+  if(!d.guestDeck||d.guestDeck.length<CONFIG.deck.size)return toast('เด็คของเพื่อนยังไม่พร้อม');
+  try {
+    LIVE.active=true;LIVE.lastRev=0;LIVE.lastSig='';
+    startBattle(null,{uid:d.guestUid,name:d.guestName||'เพื่อน',deck:d.guestDeck.slice(0,CONFIG.deck.size)});
+    await new Promise(r=>setTimeout(r,250));
+    const g=curG(); if(!g)return toast('เริ่มเกมไม่สำเร็จ');
+    const state=liveCanonicalState();
+    await AUTH.fs.updateDoc(LIVE.roomRef,{status:'playing',state,rev:1,turnUid:d.hostUid,updatedBy:AUTH.user.uid,updatedAt:Date.now()});
+    LIVE.lastRev=1;LIVE.lastSig=JSON.stringify(g);LIVE.roomData=Object.assign({},d,{status:'playing',rev:1,turnUid:d.hostUid});
+    toast('เริ่มการต่อสู้สดแล้ว!');
+  } catch(e){console.error('[LIVE] start match',e);LIVE.active=false;toast('เริ่มเกมออนไลน์ไม่สำเร็จ: '+authErrorText(e));}
+}
+function scheduleLivePublish(force) {
+  if(!LIVE.active||LIVE.applying||!curG())return;
+  if(force)LIVE.forcePublish=true;
+  clearTimeout(LIVE.publishTimer);
+  LIVE.publishTimer=setTimeout(()=>publishLiveState(LIVE.forcePublish),100);
+}
+async function publishLiveState(force) {
+  const g=curG(); if(!LIVE.active||LIVE.applying||!g||!LIVE.roomRef)return;
+  if(g.cur!==0&&!force&&!g.over)return;
+  const localSig=JSON.stringify(g); if(localSig===LIVE.lastSig&&!force)return;
+  const state=liveCanonicalState(),uid=AUTH.user&&AUTH.user.uid;
+  if(!state||!uid)return;
+  try {
+    let wrote=false;
+    await AUTH.fs.runTransaction(AUTH.db,async tx=>{
+      const snap=await tx.get(LIVE.roomRef); if(!snap.exists())throw new Error('ไม่พบห้อง');
+      const d=snap.data();
+      if(d.status!=='playing')return;
+      if(d.turnUid!==uid&&!g.over) return;
+      const nextUid=state.cur===0?d.hostUid:d.guestUid;
+      const rev=(+d.rev||0)+1;
+      tx.update(LIVE.roomRef,{state,rev,turnUid:nextUid,updatedBy:uid,updatedAt:Date.now(),status:g.over?'finished':'playing'});
+      LIVE.lastRev=rev; LIVE.roomData=Object.assign({},d,{state,rev,turnUid:nextUid,status:g.over?'finished':'playing'}); wrote=true;
+    });
+    if(wrote){LIVE.lastSig=localSig;if(g.over){LIVE.forcePublish=false;setTimeout(()=>{LIVE.active=false;},5000);}}
+  } catch(e){console.warn('[LIVE] publish failed',e);if((e.code||'').includes('permission'))toast('บันทึกเกมสดไม่ได้ — ตรวจสอบ Firestore Rules สำหรับ matches');}
+  LIVE.forcePublish=false;
+}
+function endLiveTurn() {
+  const g=curG(); if(!LIVE.active||!g||g.over||g.cur!==0||LIVE.ending||(g.eng||0)>0)return;
+  LIVE.ending=true;
+  try{window.sel=null;window.endStun(0);window.beginTurn(1);window.busy=false;window.render();scheduleLivePublish(true);}
+  catch(e){console.error('[LIVE] end turn',e);}
+  setTimeout(()=>{LIVE.ending=false;},250);
+}
+async function abandonLiveMatch() {
+  if(!LIVE.active||!LIVE.roomRef||!AUTH.user)return;
+  const d=LIVE.roomData||{};
+  try{await AUTH.fs.updateDoc(LIVE.roomRef,{status:'abandoned',abandonedBy:AUTH.user.uid,winnerUid:LIVE.role==='host'?d.guestUid:d.hostUid,updatedBy:AUTH.user.uid,updatedAt:Date.now()});}catch(e){console.warn('[LIVE] abandon',e);}
+}
+function cleanupLive(cancel) {
+  if(cancel&&LIVE.roomRef&&LIVE.roomData&&LIVE.roomData.status!=='playing')AUTH.fs.updateDoc(LIVE.roomRef,{status:'cancelled',updatedAt:Date.now()}).catch(()=>{});
+  if(LIVE.roomUnsub){try{LIVE.roomUnsub()}catch(e){}LIVE.roomUnsub=null;}
+  clearTimeout(LIVE.publishTimer);LIVE.active=false;LIVE.role=null;LIVE.roomId=null;LIVE.roomRef=null;LIVE.roomData=null;LIVE.lastRev=0;LIVE.lastSig='';LIVE.forcePublish=false;
+}
+function installLiveGameHooks() {
+  try {
+    if(typeof window.render==='function'&&!window.render.__livePvp){const old=window.render;const wrapped=function(){const r=old.apply(this,arguments);if(LIVE.active&&!LIVE.applying)scheduleLivePublish(false);return r;};wrapped.__livePvp=1;window.render=wrapped;}
+    document.addEventListener('click',ev=>{
+      if(!LIVE.active)return;
+      const yes=ev.target.closest('#ewyes');
+      if(yes){ev.preventDefault();ev.stopImmediatePropagation();const w=document.getElementById('ew');if(w)w.classList.remove('on');endLiveTurn();return;}
+      const end=ev.target.closest('#end');
+      if(end&&curG()&&curG().cur===0&&curG().ap<=0){ev.preventDefault();ev.stopImmediatePropagation();endLiveTurn();}
+    },true);
+    if(!LIVE.poller)LIVE.poller=setInterval(()=>{const g=curG();if(!LIVE.active||LIVE.applying||!g)return;if(g.cur===0||g.over){const sig=JSON.stringify(g);if(sig!==LIVE.lastSig)scheduleLivePublish(false);}},500);
+  } catch(e){console.warn('[LIVE] game hooks',e);}
 }
 
 function needDeckHTML() {
@@ -884,6 +1121,15 @@ function act(a, d, el) {
     case 'close': closeModal(); break;
     case 'battle': openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML()); break;
     case 'modeAI': openModal(diffHTML()); break;
+    case 'modeFriend': openModal(friendsHTML()); break;
+    case 'addfriend': addFriend(); break;
+    case 'challenge': challengeFriend(d.uid); break;
+    case 'liveChallenge': createLiveRoom(d.uid); break;
+    case 'liveJoin': joinLiveInvite(d.room); break;
+    case 'liveStart': startLiveMatch(); break;
+    case 'liveCancel': cleanupLive(true); openModal(friendsHTML()); break;
+    case 'rmfriend': S.friends = S.friends.filter(f => f.uid !== d.uid); save(); openModal(friendsHTML()); break;
+    case 'copycode': try { navigator.clipboard.writeText(S.code).then(() => toast('คัดลอกรหัสแล้ว'), () => toast('รหัสของคุณ: ' + S.code)); } catch (e) { toast('รหัสของคุณ: ' + S.code); } break;
     case 'modeBack': openModal(modeHTML()); break;
     case 'pickDiff': startBattle(d.lv); break;
     case 'inspect': if (d.k) openModal(inspectHTML(d.k)); break;
@@ -908,8 +1154,6 @@ function act(a, d, el) {
     case 'savesettings': {
       const nm = ($('#mx-name', root).value || '').trim(); if (nm) S.name = nm.slice(0, 16);
       save(); renderTop(); closeModal(); toast('บันทึกแล้ว'); break; }
-    case 'devgrant': S.gold += 1000; S.gems += 3000; S.tickets += 10; save(); renderTop(); toast('เติมทรัพยากรแล้ว'); break;
-    case 'reset': if (confirm('ล้างข้อมูลทั้งหมด (คลังการ์ด เด็ค ทรัพยากร)?')) { S = defaultState(); S.deck = []; S.showcase = bestOwnedUnit(); UI.gacha.banner = 'newbie'; save(); closeModal(); renderTop(); renderView(); } break;
   }
 }
 
@@ -1036,6 +1280,15 @@ const CSS = `
 /* collection */
 .mx-progs{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:8px 0}
 .mx-prog{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;font-size:11px}
+/* friends */
+#mhx .mx-fmy{text-align:center;padding:10px;border:1px solid #7a6226;border-radius:10px;background:#0006;margin-bottom:10px}
+#mhx .mx-code{font:800 30px/1.3 ui-monospace,Menlo,monospace;letter-spacing:6px;color:#f0cf72;margin:2px 0 6px;user-select:all}
+#mhx .mx-fadd{display:flex;gap:8px;margin-bottom:10px}
+#mhx .mx-fadd input{flex:1;min-width:0;padding:10px;border-radius:8px;border:1px solid #7a6226;background:#0a0d07;color:#e8e2cf;font:700 16px ui-monospace,Menlo,monospace;letter-spacing:3px;text-transform:uppercase}
+#mhx .mx-fadd .mx-btn,#mhx .mx-frow .mx-btn,#mhx .mx-fmy .mx-btn{padding:9px 12px;font-size:13px}
+#mhx .mx-flist{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+#mhx .mx-frow{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;background:linear-gradient(#1c2616,#10150c);border:1px solid #4a5a3a}
+#mhx .mx-frow-b{display:flex;gap:6px}
 /* login gate */
 #mx-gate{display:none;position:fixed;inset:0;z-index:9999;align-items:center;justify-content:center;padding:24px;background:radial-gradient(ellipse at 50% 20%,#2a3320,#0b0f08 70%);font-family:system-ui,'Noto Sans Thai',sans-serif;color:#e8e2cf;text-align:center}
 .mx-gate-box{width:min(92vw,360px);display:flex;flex-direction:column;align-items:stretch;gap:10px}
@@ -1150,8 +1403,9 @@ const API = {
   getDeck() { return S.deck.slice(); },
   startBattle
 };
-let lastLevel = CONFIG.battle.defaultLevel;
-function startBattle(lv) {
+let lastLevel = CONFIG.battle.defaultLevel, CHAL = null;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
+function startBattle(lv, chal) {
+  CHAL = chal || null;
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
   if (lv && CONFIG.battle.levels[lv]) lastLevel = lv;
   closeModal(); API.hide();
@@ -1164,8 +1418,9 @@ function hookGame() {
     if (typeof window.mkDeck === 'function' && typeof window.startGame === 'function' && !window.mkDeck.__mhui) {
       const _mk = window.mkDeck, _sg = window.startGame; let calls = 0;
       const mk = function () {
-        const base = _mk.apply(this, arguments);
-        if (CONFIG.applyDeckToGame && calls++ === 0 && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
+        const base = _mk.apply(this, arguments), n = calls++;
+        if (n === 0 && CONFIG.applyDeckToGame && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
+        if (n === 1 && CHAL && CHAL.deck && typeof window.shuffle === 'function') return window.shuffle(CHAL.deck.slice());   // ฝั่ง AI ใช้เด็คของเพื่อน
         return base;
       };
       mk.__mhui = 1; window.mkDeck = mk;
@@ -1178,7 +1433,7 @@ function hookGame() {
     if (ov && !document.getElementById('mx-backlobby')) {
       const b = document.createElement('button'); b.id = 'mx-backlobby'; b.textContent = '🏠 กลับล็อบบี้';
       b.style.cssText = 'margin-top:4px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf';
-      b.onclick = () => { ov.style.display = 'none'; API.show(); };
+      b.onclick = () => { if(LIVE.active&&!curG()?.over)abandonLiveMatch(); if(LIVE.roomRef)cleanupLive(false); ov.style.display = 'none'; API.show(); };
       ov.appendChild(b);
     }
   } catch (e) {}
@@ -1189,7 +1444,7 @@ function curG() { try { return G; } catch (e) { return null; } }
 function hookBattle() {
   /* ใช้ระดับความยากตอนเริ่มเกม: จำกัดระดับยูนิตที่ AI ลงได้ (เลือด/Cost AI เท่าผู้เล่น) */
   const maxIdx = lv => RARITY.indexOf((CONFIG.battle.levels[lv] || CONFIG.battle.levels.normal).aiMax);
-  const aiAllowed = (key, lv) => { const c = CARDS[key]; return !c || c.k !== 'm' || RARITY.indexOf(c.r) <= maxIdx(lv); };
+  const aiAllowed = (key, lv) => { if (lv === 'friend') return true; const c = CARDS[key]; return !c || c.k !== 'm' || RARITY.indexOf(c.r) <= maxIdx(lv); };
   try {
     const _sg = window.startGame;
     window.startGame = function () {
@@ -1197,11 +1452,13 @@ function hookBattle() {
       try {
         const g = curG();
         if (g && g.p) {
-          g._mxLv = lastLevel; g._mxDone = false;
-          /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) */
-          const P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, lastLevel));
-          const fix = k => aiAllowed(k, lastLevel) ? k : ok[Math.floor(Math.random() * ok.length)];
-          if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
+          g._mxLv = CHAL ? 'friend' : lastLevel; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : '';
+          /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
+          if (!CHAL) {
+            const P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, lastLevel));
+            const fix = k => aiAllowed(k, lastLevel) ? k : ok[Math.floor(Math.random() * ok.length)];
+            if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
+          }
           if (typeof window.render === 'function') window.render();
         }
         clearReward();
@@ -1232,6 +1489,7 @@ function hookBattle() {
     const g = curG(); if (!g || g.over) return;
     g.over = true; g._mxDone = true;
     try { sel = null; } catch (e) {}
+    if(LIVE.active){g._mxSurrenderBy=AUTH.user&&AUTH.user.uid;abandonLiveMatch();}
     const t = document.getElementById('ovt'); if (t) t.textContent = 'ยอมแพ้ 🏳';
     showReward('surrender', g);
     const ov = document.getElementById('ov'); if (ov) ov.style.display = 'flex';
@@ -1241,13 +1499,13 @@ function hookBattle() {
   setInterval(() => {
     const g = curG();
     sb.style.display = (g && g.p && !g.over && !root.classList.contains('on')) ? 'block' : 'none';
-    if (g && g.p && g.over && !g._mxDone) { g._mxDone = true; showReward(g.p[0].hp <= 0 ? 'lose' : 'win', g); }
+    if (g && g.p && g.over && !g._mxDone) { g._mxDone = true; showReward(g._mxSurrenderBy ? (g._mxSurrenderBy === (AUTH.user&&AUTH.user.uid) ? 'surrender' : 'win') : (g.p[0].hp <= 0 ? 'lose' : 'win'), g); }
   }, 250);
 }
 function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
 function showReward(res, g) {
   recordDailyBattle(res, g);
-  const B = CONFIG.battle, L = B.levels[g._mxLv] || B.levels.normal;
+  const B = CONFIG.battle, L = g._mxLv === 'friend' ? Object.assign({}, B.friend, { name: 'เด็คของ ' + (g._mxFriend || 'เพื่อน') }) : (B.levels[g._mxLv] || B.levels.normal);
   const r = res === 'surrender' ? B.surrender : L[res];
   S.gold += r.gold; S.gems += r.gems; save(); try { renderTop(); } catch (e) {}
   clearReward();
@@ -1261,7 +1519,7 @@ function showReward(res, g) {
 
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); hookGame(); hookBattle(); buildGate();
+  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
   window.MHUI = API;
