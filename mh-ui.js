@@ -162,6 +162,7 @@ function buildGate() {
   document.body.appendChild(g);
   g.addEventListener('click', e => {
     const b = e.target.closest('[data-gate]'); if (!b) return;
+    playUiSfx('menu');
     if (b.dataset.gate === 'login') googleLogin();
     else if (b.dataset.gate === 'retry') {
       AUTH.error = ''; AUTH.syncErr = ''; updateGate();
@@ -529,6 +530,7 @@ function doPull(n) {
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   save(); renderTop(); renderView();
   openModal(gachaResultHTML(res), 'mx-gres');
+  playUiSfx('reveal', res);
 }
 
 /* =====================================================================
@@ -859,6 +861,98 @@ function closeModal() { modalEl.classList.remove('on'); modalEl.innerHTML = ''; 
 function toast(msg) {
   const t = $('#mx-toast', root); t.textContent = msg; t.classList.add('on');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+/* ---- เสียง UI: สร้างด้วย Web Audio ไม่ต้องเพิ่มไฟล์เสียงแยก ---- */
+let uiAudioCtx = null;
+function uiSfxKind(action, el) {
+  if (action === 'pull') return 'pull';
+  if (action === 'add') return 'deckAdd';
+  if (action === 'rem' || action === 'cleardeck' || action === 'autofill') return 'deckChange';
+  if (['inspect','shopview','setshow','pickShow'].includes(action)) return 'card';
+  if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff'].includes(action)) return 'menu';
+  if (['battle','claimdaily','shopbuy','pickDiff','liveStart','challenge','liveChallenge','liveJoin','savesettings','cloudsync','login','logout'].includes(action)) return 'confirm';
+  return 'tap';
+}
+function playUiSfx(kind, results) {
+  try {
+    const ACtx = window.AudioContext || window.webkitAudioContext;
+    if (!ACtx) return;
+    if (!uiAudioCtx) uiAudioCtx = new ACtx();
+    if (uiAudioCtx.state === 'suspended') uiAudioCtx.resume().catch(() => {});
+    const ctx = uiAudioCtx, now = ctx.currentTime;
+    const tone = (freq, start, duration, volume, wave, endFreq) => {
+      const osc = ctx.createOscillator(), gain = ctx.createGain();
+      osc.type = wave || 'sine';
+      osc.frequency.setValueAtTime(freq, now + start);
+      if (endFreq) osc.frequency.exponentialRampToValueAtTime(Math.max(30, endFreq), now + start + duration);
+      gain.gain.setValueAtTime(0.0001, now + start);
+      gain.gain.exponentialRampToValueAtTime(volume, now + start + Math.min(0.012, duration * 0.25));
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + duration);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(now + start); osc.stop(now + start + duration + 0.02);
+    };
+    const noise = (start, duration, volume, cutoff) => {
+      const length = Math.max(1, Math.floor(ctx.sampleRate * duration));
+      const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+      const source = ctx.createBufferSource(), filter = ctx.createBiquadFilter(), gain = ctx.createGain();
+      source.buffer = buffer; filter.type = 'highpass'; filter.frequency.value = cutoff;
+      gain.gain.setValueAtTime(volume, now + start);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + start + duration);
+      source.connect(filter); filter.connect(gain); gain.connect(ctx.destination);
+      source.start(now + start);
+    };
+    if (kind === 'pull') {
+      noise(0, 0.22, 0.025, 900);
+      tone(180, 0, 0.22, 0.055, 'sawtooth', 620);
+      tone(360, 0.08, 0.20, 0.035, 'sine', 980);
+      tone(720, 0.19, 0.14, 0.022, 'triangle', 1180);
+      return;
+    }
+    if (kind === 'reveal') {
+      const tiers = ['common','rare','epic','apex','disaster'];
+      const rank = Math.max(0, ...((results || []).map(x => tiers.indexOf(x.tier))));
+      const base = [480,560,660,790,940][rank] || 480;
+      tone(base * 0.72, 0, 0.20, 0.045, 'sine', base);
+      tone(base, 0.09, 0.22, 0.052, 'triangle', base * 1.25);
+      tone(base * 1.5, 0.19, 0.30, 0.038, 'sine', base * 1.75);
+      if (rank >= 2) {
+        noise(0.18, 0.20, 0.018, 2400);
+        tone(base * 2, 0.30, 0.38, 0.032, 'triangle', base * 2.2);
+      }
+      return;
+    }
+    if (kind === 'deckAdd') {
+      noise(0, 0.075, 0.018, 1800);
+      tone(430, 0, 0.075, 0.045, 'triangle', 690);
+      tone(880, 0.055, 0.10, 0.032, 'sine', 1120);
+      return;
+    }
+    if (kind === 'deckChange') {
+      tone(600, 0, 0.07, 0.035, 'triangle', 420);
+      tone(360, 0.045, 0.09, 0.028, 'sine', 260);
+      return;
+    }
+    if (kind === 'card') {
+      noise(0, 0.055, 0.012, 2200);
+      tone(520, 0, 0.065, 0.045, 'triangle', 760);
+      tone(880, 0.045, 0.075, 0.025, 'sine', 660);
+      return;
+    }
+    if (kind === 'menu') {
+      tone(520, 0, 0.055, 0.035, 'sine', 620);
+      tone(760, 0.045, 0.075, 0.028, 'triangle', 900);
+      return;
+    }
+    if (kind === 'confirm') {
+      tone(420, 0, 0.075, 0.04, 'sine', 560);
+      tone(700, 0.065, 0.11, 0.035, 'triangle', 920);
+      return;
+    }
+    tone(680, 0, 0.045, 0.032, 'sine', 470);
+  } catch (e) { /* เสียงเป็นส่วนเสริม ไม่ให้ขัดขวางการทำงานของ UI */ }
 }
 function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-rules'); }
 
@@ -1388,8 +1482,10 @@ function build() {
   document.body.appendChild(root);
   topEl = $('#mx-top', root); viewEl = $('#mx-view', root); modalEl = $('#mx-modal', root);
   root.addEventListener('click', e => {
-    if (e.target === modalEl) return closeModal();
+    if (e.target === modalEl) { playUiSfx('tap'); return closeModal(); }
     const t = e.target.closest('[data-act]'); if (!t || !root.contains(t)) return;
+    if (t.disabled || t.getAttribute('aria-disabled') === 'true') return;
+    playUiSfx(uiSfxKind(t.dataset.act, t));
     act(t.dataset.act, t.dataset, t);
   });
 }
