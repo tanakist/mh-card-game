@@ -222,11 +222,17 @@ async function cloudAttach(user) {
   }
   if (modalEl && modalEl.classList.contains('on')) openModal(authHTML());
 }
+/* อีเมลเต็มในหน้าจอ Android อาจถูกตรวจจับเป็นลิงก์ แล้วกดแล้วเด้งไป Gmail — แสดงแบบปิดบางส่วนแทน */
+function maskEmail(e) {
+  if (!e) return '';
+  const i = String(e).indexOf('@'); if (i < 1) return '•••';
+  return e.slice(0, Math.min(3, i)) + '•••@' + e.slice(i + 1, i + 2) + '•••';
+}
 function authHTML() {
   const u = AUTH.user;
   const configured = firebaseConfigured() && !!AUTH.auth;
   return `<div class="mx-mh"><h3>🔐 บัญชีผู้เล่น</h3><button class="mx-x" data-act="close">✕</button></div>
-    ${u ? `<div class="mx-auth-profile">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : '<span>👤</span>'}<div><b>${esc(u.displayName || 'ผู้เล่น')}</b><small>${esc(u.email || '')}</small><small>รหัสผู้เล่น: ${esc(u.uid)}</small></div></div>
+    ${u ? `<div class="mx-auth-profile">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="">` : '<span>👤</span>'}<div><b>${esc(u.displayName || 'ผู้เล่น')}</b><small>${esc(maskEmail(u.email))}</small><small>รหัสผู้เล่น: ${esc(u.uid)}</small></div></div>
       <p class="mx-dim-t">${AUTH.synced ? `☁ ข้อมูลเกมซิงก์กับคลาวด์แล้ว${AUTH.lastSync ? ' · ล่าสุด ' + new Date(AUTH.lastSync).toLocaleTimeString('th-TH') : ''} — เปลี่ยนเครื่องแล้วล็อกอินบัญชีเดิมได้เลย` : 'กำลังเชื่อมข้อมูลกับคลาวด์…'}</p>
       ${AUTH.syncErr ? `<p class="mx-auth-error">${esc(AUTH.syncErr)}</p>` : ''}
       <div class="mx-row"><button class="mx-btn alt" data-act="cloudsync">☁ ซิงก์ตอนนี้</button><button class="mx-btn red" data-act="logout">ออกจากระบบ</button></div>` :
@@ -1254,6 +1260,7 @@ function showReward(res, g) {
 }
 
 function boot() {
+  try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
   load(); build(); hookGame(); hookBattle(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
