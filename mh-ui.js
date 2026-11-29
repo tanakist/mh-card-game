@@ -1625,8 +1625,15 @@ function showReward(res, g) {
 
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); buildGate();
-  root.classList.add('on'); renderTop(); renderView();
+  // แสดง Login Gate ก่อนเริ่มส่วนเสริมอื่น เพื่อไม่ให้ hook ใด ๆ ที่ผิดพลาดขัดขวางหน้าล็อกอิน
+  try { buildGate(); } catch (e) { console.error('[MHUI] Login Gate build error', e); }
+  try { load(); } catch (e) { console.error('[MHUI] save load error', e); }
+  try { build(); } catch (e) { console.error('[MHUI] UI build error', e); }
+  try { hookGame(); } catch (e) { console.error('[MHUI] game hook error', e); }
+  try { installLiveGameHooks(); } catch (e) { console.error('[MHUI] live hook error', e); }
+  try { hookBattle(); } catch (e) { console.error('[MHUI] battle hook error', e); }
+  try { if (root) root.classList.add('on'); renderTop(); renderView(); }
+  catch (e) { console.error('[MHUI] initial render error', e); }
   initFirebaseAuth();
   window.MHUI = API;
 }
