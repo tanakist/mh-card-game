@@ -42,12 +42,12 @@ const CONFIG = {
     //  aiMax = ระดับยูนิตสูงสุดที่ AI ลงได้ (เลือด/Cost ของ AI เท่าผู้เล่น ไม่ปรับ)
     //  win/lose = รางวัลเมื่อชนะ/แพ้ (แพ้ได้น้อยกว่าชนะ) · ยอมแพ้ = surrender (ไม่ได้อะไรเลย)
     levels: {
-      easy:   { name: 'ง่าย',    icon: '🌱', desc: 'AI ลงยูนิตได้ถึงระดับ Epic เท่านั้น',          aiMax: 'epic',     win: { gold: 180, gems: 90 },  lose: { gold: 40, gems: 20 } },
-      normal: { name: 'ปานกลาง', icon: '⚔',  desc: 'AI เริ่มลงยูนิตระดับ Apex ได้',                 aiMax: 'apex',     win: { gold: 350, gems: 180 }, lose: { gold: 60, gems: 30 } },
-      hard:   { name: 'ยาก',     icon: '🔥', desc: 'AI ลงยูนิตระดับสูงสุด (Disaster) ได้',          aiMax: 'disaster', win: { gold: 650, gems: 330 }, lose: { gold: 90, gems: 45 } }
+      easy:   { name: 'ง่าย',    icon: '🌱', desc: 'AI ลงยูนิตได้ถึงระดับ Epic เท่านั้น',          aiMax: 'epic',     win: { gold: 250, gems: 130 }, lose: { gold: 60, gems: 30 } },
+      normal: { name: 'ปานกลาง', icon: '⚔',  desc: 'AI เริ่มลงยูนิตระดับ Apex ได้',                 aiMax: 'apex',     win: { gold: 550, gems: 280 }, lose: { gold: 100, gems: 50 } },
+      hard:   { name: 'ยาก',     icon: '🔥', desc: 'AI ลงยูนิตระดับสูงสุด (Disaster) ได้',          aiMax: 'disaster', win: { gold: 1000, gems: 500 }, lose: { gold: 150, gems: 75 } }
     },
-    friend: { win: { gold: 220, gems: 110 }, lose: { gold: 50, gems: 25 } },   // ท้าสู้เด็คเพื่อนแบบ AI คุม
-    liveFriend: { win: { gold: 200, gems: 100 }, lose: { gold: 80, gems: 40 }, dailyLimit: 3 }, // PvP จริง: รับรางวัลได้ 3 เกม/วัน
+    friend: { win: { gold: 400, gems: 200 }, lose: { gold: 100, gems: 50 } },   // ท้าสู้เด็คเพื่อนแบบ AI คุม
+    liveFriend: { win: { gold: 600, gems: 300 }, lose: { gold: 200, gems: 100 }, dailyLimit: 3 }, // PvP จริง: รับรางวัลได้ 3 เกม/วัน
     surrender: { gold: 0, gems: 0 },                 // ยอมแพ้ = ไม่ได้รางวัล
     surrenderBtnCss: 'top:calc(8px + env(safe-area-inset-top,0px));right:8px'   // ตำแหน่งปุ่มยอมแพ้ในเกม (ย้ายได้)
   },

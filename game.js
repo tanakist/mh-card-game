@@ -149,17 +149,7 @@ function $(s){return document.querySelector(s)}
 function R(n){return Math.floor(Math.random()*n)}
 function shuffle(a){for(var i=a.length-1;i>0;i--){var j=R(i+1),t=a[i];a[i]=a[j];a[j]=t}return a}
 /* AI: ไม่ใช้ไอเทมที่ไม่มีประโยชน์ (กันค้างลูปเล่นการ์ด) */
-function aiOk(key){
- var c=CARDS[key];if(!c||c.token||c.malQurio)return false;
- var al=units(1),en=units(0),hurt=al.some(function(v){return v.hp<v.mh});
- if(key=='pot'||key=='mpot'||key=='lpow')return hurt;
- if(key=='xpot'||key=='dpow'||key=='apow')return al.length>0;
- if(key=='sbb')return en.length>0;
- if(key=='fb')return en.some(function(v){return !v.stun&&!v.skip});
- if(key=='rst'||key=='wst')return al.filter(function(v){return !v.at&&!v.mv&&!v.skip&&!v.eng&&!v.engd&&!v.kd&&!(v.st&&v.st.sl)}).length>G.ap;
- if(c.k=='i')return false;
- return true;
-}
+function aiOk(key){if(key=='mpot')return units(1).some(function(v){return v.hp<v.mh});if(key=='lpow')return units(1).some(function(v){return v.hp<v.mh});if(key=='xpot'||key=='dpow'||key=='apow')return units(1).length>0;if(key=='sbb')return units(0).length>0;if(key=='rst'||key=='wst')return units(1).length>=2;return true}
 function mkDeck(){var d=[],spec={bul:2,ves:2,bnh:2,kon:2,iop:2,gaj:2,zam:2,alt:2,apt:3,jag:3,anj:3,rat:3,tgx:3,odo:2,gos:2,rtn:2,gam:2,ser:2,gla:2,for:3,ste:3,pot:3,fb:3,mpot:3,rst:3,wst:3,xpot:2,dpow:2,apow:2,lpow:2,sbb:2,gjag:3,kulu:3,puk:3,pao:3,bar:3,som:3,rlu:3,tet:3,gizu:3,nar:2,bzl:2,hfr:2,lvc:2,wsw:2,crh:2,spl:2,elr:2,wwp:2,ffr:2,teo:1,lun:1,vkh:1,kus:1,kir:1,ner:1,fat:1,gog:1,ala:1,sha:1,dal:1,gai:1,aka:1,uka:1,dev:1,raj:1,val:1,mal:1,miz:2,bas:3,nsp:3,ggi:3,gen:3};for(var k in spec)for(var i=0;i<spec[k];i++)d.push(k);return shuffle(d)}
 function units(p){return G.p[p].b.filter(Boolean)}
 function log(t){G.log.unshift(t);G.log.length=Math.min(G.log.length,20)}
@@ -1125,107 +1115,67 @@ function drawCard(){
  G.ap--;P.hand.push(P.deck.pop());fxq.push({t:'d'});log('จั่วการ์ด');render();
 }
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
-function aiChooseSlot(key,p){
- var P=G.p[p],en=G.p[1-p].b,best=-1,bestScore=-999;
- for(var s=0;s<P.b.length;s++)if(!P.b[s]){
-  var foe=en[s],score=foe?18+(stats(foe).atk||0)*.28+(foe.hp<=70?8:0):4;
-  if(key=='gizu'&&s==2&&!P.b[1]&&!P.b[3])score+=22;
-  if(score>bestScore){bestScore=score;best=s}
- }
- return best;
-}
-function aiPickTarget(list,scoreFn){
- var best=null,bestScore=-999999;
- list.forEach(function(t){var s=scoreFn(t);if(s>bestScore){bestScore=s;best=t}});
- return best;
-}
-function aiPlanCard(key,p){
- var c=CARDS[key],P=G.p[p],al=units(p),en=units(1-p),target=null,slot=null,score=-999;
- if(!c||effCost(p,key)>P.cost||!aiOk(key))return null;
- if(c.k=='m'){
-  slot=aiChooseSlot(key,p);if(slot<0)return null;
-  var atk=c.atk||0,hp=c.hp||0,allies=al.length,enemy=units(1-p).length;
-  score=12+atk*.34+hp*.22-(effCost(p,key)*2.2)+Math.min(4,allies)*1.8;
-  if(c.r=='apex')score+=3;if(c.r=='disaster')score+=5;
-  if(key=='fat'||key=='ala'||key=='aka'||key=='ner'||key=='sha')score+=2;
-  return {key:key,slot:slot,target:null,score:score};
- }
- if(c.k=='f'){
-  if(G.fld==key||!al.length)return null;
-  score=7+al.length*2.5-en.length*2.2;
-  if(score<8)return null;
-  return {key:key,slot:null,target:null,score:score};
- }
- if(c.k!='i')return null;
- if(key=='pot'){
-  target=aiPickTarget(al,function(t){return (t.mh-t.hp)/t.mh*100});
-  if(!target)return null;
-  score=7+Math.min(40,target.mh-target.hp)*.35;
- }else if(key=='mpot'){
-  target=aiPickTarget(al,function(t){return t.mh-t.hp});
-  if(!target)return null;
-  score=10+Math.min(100,target.mh-target.hp)*.25;
- }else if(key=='xpot'){
-  target=aiPickTarget(al,function(t){return (t.mh-t.hp)*.22+(stats(t).atk||0)*.18+(t.mh||0)*.04});
-  if(!target)return null;
-  score=13+(target.mh-target.hp)*.18+(stats(target).atk||0)*.12;
- }else if(key=='dpow'){
-  score=8+al.length*4.2;
- }else if(key=='apow'){
-  var canBuff=al.filter(function(t){return (t.df||0)<50}).length;
-  if(!canBuff)return null;score=8+canBuff*4.5;
- }else if(key=='lpow'){
-  var missing=al.reduce(function(n,t){return n+Math.min(c.heal||30,t.mh-t.hp)},0);
-  if(!missing)return null;score=8+missing*.22;
- }else if(key=='sbb'){
-  target=aiPickTarget(en,function(t){var raw=c.dmg||50,eff=Math.max(0,Math.round(raw*(1-(stats(t).df||0)/100))-(t.ar||0));return eff*.35+(eff>=t.hp?55:0)+(stats(t).atk||0)*.28-(t.hp*.04)});
-  if(!target)return null;
-  var raw=c.dmg||50,eff=Math.max(0,Math.round(raw*(1-(stats(target).df||0)/100))-(target.ar||0));
-  score=8+eff*.3+(eff>=target.hp?40:0)+(stats(target).atk||0)*.2;
- }else if(key=='fb'){
-  target=aiPickTarget(en,function(t){return (t.stun||t.skip)?-100:(stats(t).atk||0)*.32+(t.hp<100?8:0)});
-  if(!target)return null;
-  score=11+(stats(target).atk||0)*.24;
- }else if(key=='rst'||key=='wst'){
-  var extra=c.ap||1;
-  score=5+extra*2+al.filter(function(t){return !t.at&&!t.mv&&!t.skip&&!t.eng&&!t.engd&&!t.kd&&!(t.st&&t.st.sl)}).length*1.5;
- }else return null;
- return {key:key,slot:null,target:target,score:score};
-}
-function aiAttackTarget(u){
- var en=units(0).filter(function(t){return !(t.key==='val'&&t.__valFlying)}),dmg=stats(u).atk||0;
- return aiPickTarget(en,function(t){
-  var dealt=Math.max(0,Math.round(dmg*(1-(stats(t).df||0)/100))-(t.ar||0));
-  var kill=dealt>=t.hp;
-  return (kill?100:0)+(stats(t).atk||0)*.55+(t.hp<=dmg*1.35?14:0)+(slotOf(t)==slotOf(u)?22:0)-(t.hp*.035);
- });
-}
-async function aiTurn(){
- busy=true;beginTurn(1);render();await sleep(550);while(TGX_LOCK>0&&!G.over)await sleep(100);
- var skill=G._mxLv=='easy'?.72:G._mxLv=='hard'?1.18:1;
+async function aiTurnBasic(){
+ busy=true;beginTurn(1);render();await sleep(600);while(TGX_LOCK>0&&!G.over)await sleep(100);
  for(var k=0;k<8&&!G.over;k++){
-  var P=G.p[1],plans=[];
-  P.hand.forEach(function(key,i){var plan=aiPlanCard(key,1);if(plan){plan.index=i;plans.push(plan)}});
-  if(!plans.length)break;
-  plans.sort(function(a,b){return b.score-a.score});
-  var chosen=plans[0];
-  if(skill<1&&plans.length>1&&Math.random()>(skill+.12))chosen=plans[Math.min(plans.length-1,1+R(Math.min(2,plans.length-1)))];
-  if(!playCard(1,chosen.index,chosen.slot,chosen.target))break;
-  render();await sleep(420);while(TGX_LOCK>0&&!G.over)await sleep(100);
+  var P=G.p[1],best=-1,bc=-1;
+  P.hand.forEach(function(key,i){var c=CARDS[key];if(effCost(1,key)<=P.cost&&c.cost>bc&&(c.k!='m'||P.b.indexOf(null)>=0)&&aiOk(key)){bc=c.cost;best=i}});
+  if(best<0||!playCard(1,best,null))break;render();await sleep(500);while(TGX_LOCK>0&&!G.over)await sleep(100);
  }
- var us=units(1).slice();
- us.sort(function(a,b){return (stats(b).atk||0)-(stats(a).atk||0)});
+ var us=units(1);
  for(var j=0;j<us.length&&!G.over;j++){
   var u=us[j];if(!canAct(u)||slotOf(u)<0)continue;
-  var need=u.st&&u.st.ice?2:1;if(G.ap<need)continue;
-  var blocker=G.p[0].b[slotOf(u)],target=aiAttackTarget(u);
-  if(blocker&&!(blocker.key==='val'&&blocker.__valFlying))attackUnit(u,blocker);
-  else if(direct(u)){
-   var huntAtk=skill>1.1?70:100,huntHp=skill>1.1?1.5:1.2;
-   var shouldHunt=target&&((target.hp<=Math.max(1,Math.round((stats(u).atk||0)*(1-(stats(target).df||0)/100))-(target.ar||0)))||((stats(target).atk||0)>=huntAtk&&target.hp<=(stats(u).atk||0)*huntHp));
-   if(shouldHunt&&skill>=.85)attackUnit(u,target);else attackPlayer(u);
-  }else if(target)attackUnit(u,target);
-  render();await sleep(420);while(TGX_LOCK>0&&!G.over)await sleep(100);
+  var en=units(0).filter(function(x){return !(x.key==='val'&&x.__valFlying)});
+  if(pcost(u)>0&&G.ap>=pcost(u)&&(direct(u)||R(2)==0)){attackPlayer(u)}
+  else if(en.length){en.sort(function(a,b){return a.hp-b.hp});attackUnit(u,en[0])}
+  render();await sleep(500);while(TGX_LOCK>0&&!G.over)await sleep(100);
+ }
+ while(!G.over&&(G.eng||0)>0)await sleep(100);
+ if(!G.over){endStun(1);beginTurn(0);busy=false;render()}
+}
+/* ===== บอทฉลาดขึ้น (ระดับ ปานกลาง/ยาก/โหมดเพื่อน) · ระดับง่ายใช้ aiTurnBasic เดิม ===== */
+function aiDmgTo(a,t){var d=Math.round(stats(a).atk*(1-stats(t).df/100));return Math.max(0,d-(t.ar||0))}
+function aiPickSlot(){
+ var eu=G.p[0].b,best=-1,bs=-1e9;
+ G.p[1].b.forEach(function(u,j){if(u)return;var e=eu[j],sc=e?50+stats(e).atk*.4:45;sc+=R(6);if(sc>bs){bs=sc;best=j}});
+ return best<0?null:best;
+}
+async function aiWait(){while(TGX_LOCK>0&&!G.over)await sleep(100)}
+async function aiTurn(){
+ var lv=G._mxLv||'normal';
+ if(lv==='easy')return aiTurnBasic();
+ var hard=(lv==='hard'),noise=hard?5:18;
+ busy=true;beginTurn(1);render();await sleep(600);await aiWait();
+ for(var rd=0;rd<3&&!G.over;rd++){
+  /* 1) ลงการ์ด: คุ้ม Cost ที่สุดก่อน · ยูนิตวางตรงช่องที่ขวางศัตรูตัวแรง หรือช่องที่ตีผู้เล่นได้ */
+  for(var k=0;k<8&&!G.over;k++){
+   var P=G.p[1],best=-1,bs=-1e9;
+   P.hand.forEach(function(key,i){var c=CARDS[key];if(!c||effCost(1,key)>P.cost||(c.k=='m'&&P.b.indexOf(null)<0)||!aiOk(key))return;var sc=c.cost+(c.k=='m'?1.5:0)+R(3)*.1;if(sc>bs){bs=sc;best=i}});
+   if(best<0)break;
+   var bc=CARDS[P.hand[best]];
+   if(!playCard(1,best,bc&&bc.k=='m'?aiPickSlot():null))break;
+   render();await sleep(500);await aiWait();
+  }
+  /* 2) โจมตี: เลือกการกระทำที่ได้ผลดีที่สุดทีละครั้ง (ปิดเกมถ้าตีผู้เล่นตายได้ · ฆ่ายูนิตที่แพงก่อน) */
+  var tried=[],acted=false;
+  for(var n=0;n<8&&!G.over;n++){
+   var acts=units(1).filter(function(u){return tried.indexOf(u)<0&&canAct(u)&&slotOf(u)>=0});
+   if(!acts.length)break;
+   var en=units(0).filter(function(x){return !(x.key==='val'&&x.__valFlying)}),hp0=G.p[0].hp,pick=null,bv=-1e9;
+   acts.forEach(function(u){
+    var c=u.st.ice?2:1;if(G.ap<c)return;var x=stats(u);
+    if(!G.noAtk&&pcost(u)>0&&G.ap>=Math.max(pcost(u),c)){var fv=x.atk>=hp0?10000:x.atk*.7+(hard?8:0)+R(noise);if(fv>bv){bv=fv;pick={u:u,t:null}}}
+    en.forEach(function(t){var d=aiDmgTo(u,t),kill=d>=t.hp,v=(kill?35+CARDS[t.key].cost*6+stats(t).atk*.25:d*.3)+(hard?stats(t).atk*.1:0)+R(noise);if(v>bv){bv=v;pick={u:u,t:t}}});
+   });
+   if(!pick)break;
+   tried.push(pick.u);acted=true;
+   if(pick.t)attackUnit(pick.u,pick.t);else attackPlayer(pick.u);
+   render();await sleep(500);await aiWait();
+  }
+  /* 3) ระดับยาก: ถ้ายังเหลือ AP และมือไม่เต็ม จั่วเพิ่มแล้ววนลงการ์ด/โจมตีอีกรอบ */
+  var Q=G.p[1];
+  if(hard&&!G.over&&G.ap>0&&Q.deck.length&&Q.hand.length<8&&rd<2){G.ap--;Q.hand.push(Q.deck.pop());log('ศัตรูจั่วการ์ด');render();await sleep(400);continue}
+  if(!acted)break;
  }
  while(!G.over&&(G.eng||0)>0)await sleep(100);
  if(!G.over){endStun(1);beginTurn(0);busy=false;render()}
@@ -3435,18 +3385,22 @@ function kirStrike(k,tg){
   function I(f,ms){var t=setInterval(function(){if(G!==g0){clean();return}f()},ms);ints.push(t);return t}
   function clean(){ints.forEach(clearInterval);timers.forEach(clearTimeout);ints=[];timers=[];[gh,ov,fb].forEach(function(x){if(x){try{x.remove()}catch(e){}}});gh=ov=fb=null}
   function release(){
-   if(rel)return;rel=1;clean();u.__ftHide=0;
+   if(rel)return;rel=1;clean();u.__ftHide=0;try{var E2=engSlot(o,slotOf(u));if(E2)E2.style.visibility=''}catch(e){}
    if(G!==g0)return;
    TGX_LOCK=Math.max(0,TGX_LOCK-1);G.eng=Math.max(0,(G.eng||0)-1);try{render()}catch(e){}
   }
   log('Fatalis: ครบ 3 เทิร์น — พาสซีฟทำงาน');
+   T(function(){release()},FT_A_MS+FT_B_MS+3000); /* กันค้าง: ถ้าการแสดงไม่จบ บังคับปลดล็อกและคืนการ์ด */
   FT_A.load();FT_B.load();
   T(function(){
    var E=engSlot(o,slotOf(u));
    if(!E||!E.animate){try{ftApplyDamage(u)}catch(e){}release();try{render()}catch(e){}return}
    var r=E.getBoundingClientRect(),W=window.innerWidth,H=window.innerHeight,cx0=r.left+r.width/2,cy0=r.top+r.height/2;
    var dirY=cy0>H/2?-1:1; /* ทิศไปทางฝั่งศัตรู */
-   var mx=W/2,my=cy0<H/2?H*.25:H*.75,dx=mx-cx0,dy=my-cy0,SC=1.7; /* จุดลอยตัวอยู่ในครึ่งสนามของเจ้าของ Fatalis ไม่ข้ามไปอีกฝั่ง */
+   var mx=W/2,my=H/2,SC=1.7;
+    /* Fatalis ฝั่งศัตรู: ลอยอยู่ในครึ่งสนามของตัวเอง (ไม่บินข้ามเส้นกลางมาฝั่งผู้เล่น) */
+    if(o===1){var OE=engSlot(0,slotOf(u)),oy=H*.75;if(OE){var oq=OE.getBoundingClientRect();oy=oq.top+oq.height/2}my=cy0+(((cy0+oy)/2)-cy0)*.55}
+    var dx=mx-cx0,dy=my-cy0;
    var foes=foesOf(u).slice();
    gh=ftGhost(E,r);u.__ftHide=1;E.style.visibility='hidden';
    function glow(f,c){c=c||'255,70,20';return 'brightness('+(1+.5*f).toFixed(2)+') drop-shadow(0 0 '+(8+26*f).toFixed(0)+'px rgba('+c+','+(.7+.3*f).toFixed(2)+'))'}
