@@ -15,7 +15,7 @@
      1) ปุ่ม "ออกล่า" เรียก startGame() เดิม
      2) ใส่ปุ่ม "กลับล็อบบี้" ในหน้าจอจบเกม (#ov)
      3) (เลือกได้) ให้เกมใช้เด็คที่จัดไว้แทน mkDeck() เดิม — ปิดได้ที่ CONFIG.applyDeckToGame
-        ถ้าเด็คไม่ครบ/ผิดกฎ จะใช้เด็คมาตรฐานของเกมเหมือนเดิมเสมอ
+        ถ้าเด็คไม่ครบ/ผิดกฎ จะเข้าเกมไม่ได้ (ปุ่มออกล่าแสดงหน้าแจ้งให้จัดเด็คก่อน)
    ระบบเหรียญ/เพชร/กาชา/คลังการ์ดเป็นข้อมูลในเครื่อง (localStorage) — ยังไม่มีเซิร์ฟเวอร์
    ===================================================================== */
 (function () {
@@ -270,7 +270,7 @@ const DECK_RULE_TEXT = () => {
     ['👑 ข้อจำกัด Apex', `ใส่ Apex รวมกันได้ไม่เกิน <b>${d.maxApex} ใบ</b> (ลงสนามที่ Cost 7)`],
     ['☄ ข้อจำกัด Disaster', `ใส่ Disaster ได้ไม่เกิน <b>${d.maxDisaster} ใบ</b> (Cost 10 — ลงได้เร็วสุดเทิร์น 8 และถูกบล็อกถ้าศัตรูมีคอมโบน้ำ)`],
     ['🃏 ต้องมีในคลัง', 'ใส่ได้เฉพาะการ์ดที่คุณมีในคลัง (ได้จากกาชา) และไม่เกินจำนวนที่ถือ'],
-    ['⚠ เด็คไม่ครบ/ผิดกฎ', 'ปุ่ม "ออกล่า" ยังกดได้ — เกมจะใช้เด็คมาตรฐานของเกมแทน']
+    ['⚠ เด็คไม่ครบ/ผิดกฎ', 'เข้าเกมไม่ได้ — ต้องจัดเด็คให้ครบและถูกกฎก่อนจึงจะกด "ออกล่า" ได้']
   ];
 };
 const HOWTO_TEXT = [
@@ -985,9 +985,10 @@ function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-ru
 
 /* ---- เลือกโหมด / ระดับความยาก ---- */
 function modeHTML() {
+  const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
   return `<div class="mx-mh"><h3>⚔ เลือกโหมดเล่น</h3><button class="mx-x" data-act="close">✕</button></div>
     <button class="mx-mode" data-act="modeAI"><b>🤖</b><span><strong>เล่นคนเดียว (VS AI)</strong><small>ต่อสู้กับ AI · เลือกระดับความยากได้</small></span></button>
-    <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คของเพื่อน (AI คุมเด็ค) · สู้สดๆ เร็วๆ นี้</small></span></button>`;
+    <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>`;
 }
 function diffHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
@@ -1684,7 +1685,7 @@ function showReward(res, g) {
   clearReward();
   const t = document.getElementById('ovt'); if (!t) return;
   const lbl = res === 'win' ? '🏆 รางวัลชัยชนะ' : res === 'lose' ? '💔 รางวัลปลอบใจ' : '🏳 ยอมแพ้ — ไม่ได้รับรางวัล';
-  const capNote = friendLimitReached ? '<small style="color:#e8b85b">รับรางวัลโหมดเพื่อนครบ 3 เกมของวันนี้แล้ว (ยังเล่นต่อได้)</small><br>' : (isFriend && res !== 'surrender' ? '<small style="opacity:.75">รางวัลโหมดเพื่อน · เหลือโควตาวันนี้ ' + Math.max(0, B.liveFriend.dailyLimit - S.daily.friendRewarded) + ' เกม</small><br>' : '');
+  const capNote = friendLimitReached ? '<small style="color:#e8b85b">รับรางวัลโหมดเพื่อนครบ ' + B.liveFriend.dailyLimit + ' เกมของวันนี้แล้ว (ยังเล่นต่อได้)</small><br>' : (isFriend && res !== 'surrender' ? '<small style="opacity:.75">รางวัลโหมดเพื่อน · เหลือโควตาวันนี้ ' + Math.max(0, B.liveFriend.dailyLimit - S.daily.friendRewarded) + ' เกม</small><br>' : '');
   const el = document.createElement('div'); el.id = 'mx-reward';
   el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
   el.innerHTML = `${lbl}<br>` + (res === 'surrender' ? '' : `<b>🪙 +${r.gold} &nbsp; 💎 +${r.gems}</b><br>`) + capNote + `<small style="opacity:.75">ระดับ: ${esc(L.name)}</small>`;
