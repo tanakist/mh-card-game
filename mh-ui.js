@@ -472,21 +472,83 @@ function validateDeck(deck) {
   if (n('disaster') > d.maxDisaster) errs.push(`Disaster เกิน ${d.maxDisaster} ใบ`);
   return { ok: !errs.length, errs };
 }
-function autoFill() {
-  const d = CONFIG.deck, target = { m: Math.round(d.size * .65), i: Math.round(d.size * .25), f: Math.round(d.size * .1) };
-  S.deck = [];
+/* ---- จัดเด็คอัตโนมัติ 3 สไตล์ (balanced / aggro / new) — ทุกแบบเคารพกติกา: ครบ N ใบ · โควตาซ้ำ · Apex/Disaster · ไม่เกินที่มีในคลัง ---- */
+const AB_MODES = { balanced: 'สมดุล', aggro: 'สายโจมตีหนัก', new: 'เน้นการ์ดใหม่' };
+const EL_DMG = { f: 1, p: .9, b: .9, t: .8, d: 1, x: 1, i: .4, w: .5, z: .5, s: .4, n: .15 };   // ธาตุ/สถานะที่ทำดาเมจแรง (ไฟ/พิษ/เลือดไหล/มังกร/ระเบิด ฯลฯ)
+const elDmg = c => elsOf(c).reduce((a, e) => a + (EL_DMG[e] || 0), 0);
+const costBucket = c => c.cost <= 2 ? 'low' : c.cost <= 5 ? 'mid' : 'high';
+function abUnitScore(k, mode) {
+  const c = CARDS[k];
+  if (mode === 'aggro') return Math.max(1, c.atk + elDmg(c) * 18 + c.hp * .12 - Math.max(0, c.cost - 5) * 5 + (c.cost <= 3 ? 8 : 0));
+  return Math.max(1, c.atk * .8 + c.hp * .4 + Math.max(0, RARITY.indexOf(c.r)) * 4);
+}
+function abItemScore(k, mode) {
+  const c = CARDS[k], d = c.d || '';
+  const atk = /พลังโจมตี|ATK|ความเสียหาย|สตั้น|Max AP/.test(d), heal = /ฮีล|ฟื้นฟู|HP/.test(d), def = /DEF|ป้องกัน|เกราะ/.test(d);
+  let sc = 12 - c.cost;
+  if (mode === 'aggro') sc += (atk ? 14 : 0) - (heal ? 6 : 0) - (def ? 4 : 0);
+  else sc += (atk ? 6 : 0) + (heal ? 6 : 0) + (def ? 4 : 0);
+  return Math.max(1, sc);
+}
+function abFieldScore(k, mode) {
+  const c = CARDS[k], d = c.d || '', els = c.el || [];
+  const us = S.deck.filter(x => CARDS[x].k === 'm');
+  let sc = 10;
+  if (els.length) sc += us.filter(u => els.some(e => elsOf(CARDS[u]).indexOf(e) >= 0)).length * 6;   // ธาตุของสถานที่ตรงกับยูนิตในเด็ค
+  sc += us.filter(u => RACE_NAME[CARDS[u].ty] && d.indexOf(RACE_NAME[CARDS[u].ty]) >= 0).length * 5; // เผ่าที่สถานที่บัฟ
+  if (/ATK \+/.test(d)) sc += mode === 'aggro' ? 8 : 3;
+  return Math.max(1, sc);
+}
+function autoBuild(mode) {
+  const d = CONFIG.deck, size = d.size;
+  const target = { m: Math.round(size * .65), i: Math.round(size * .25) }; target.f = size - target.m - target.i;
   const owned = ALL_KEYS.filter(k => S.owned[k]);
-  ['m', 'i', 'f'].forEach(kind => {
-    shuf(owned.filter(k => CARDS[k].k === kind)).forEach(k => {
-      let guard = 0;
-      while (S.deck.filter(x => CARDS[x].k === kind).length < target[kind] && !whyCannotAdd(k) && guard++ < 6) {
-        S.deck.push(k);
-        if (S.deck.filter(x => x === k).length >= 2 && Math.random() < .5) break;
-      }
-    });
-  });
-  shuf(owned).forEach(k => { while (S.deck.length < d.size && !whyCannotAdd(k)) S.deck.push(k); });
+  const aggro = mode === 'aggro', decay = aggro ? .9 : .78;      // decay = ลดคะแนนใบที่ซ้ำ (สมดุลชอบความหลากหลาย เพราะคอมโบนับชนิดไม่ซ้ำ)
+  S.deck = [];
+  const cntOf = k => S.deck.filter(x => x === k).length, kindN = kind => S.deck.filter(x => CARDS[x].k === kind).length;
+  const best = (cands, fn) => {
+    let b = null, bs = -1;
+    cands.forEach(k => { if (whyCannotAdd(k)) return; const sc = fn(k) * Math.pow(decay, cntOf(k)) * (.93 + Math.random() * .14); if (sc > bs) { bs = sc; b = k; } });
+    return b;
+  };
+  const fill = (cands, fn, more) => { while (more()) { const k = best(cands, fn); if (!k) break; S.deck.push(k); } };
+  let core = 0;
+  if (mode === 'new') {                                           // แกนหลัก = การ์ดใหม่ (ไม่พอ → เสริมด้วยยูนิตหายากสูงสุดที่มี)
+    const rank = k => CARDS[k].k === 'm' ? RARITY.indexOf(CARDS[k].r) : 1.5;
+    const byRank = (a, b) => rank(b) - rank(a) || CARDS[b].cost - CARDS[a].cost;
+    let list = owned.filter(isNewCard).sort(byRank);
+    if (list.length < 8) list = list.concat(owned.filter(k => !isNewCard(k) && CARDS[k].k === 'm').sort(byRank).slice(0, 8 - list.length));
+    const cap = Math.round(size * .6);
+    list.forEach(k => { let n = 0; while (S.deck.length < cap && n < copyLimit(k) && !whyCannotAdd(k)) { S.deck.push(k); n++; } });
+    core = S.deck.filter(isNewCard).length;
+  }
+  const units = owned.filter(k => CARDS[k].k === 'm'), items = owned.filter(k => CARDS[k].k === 'i'), fields = owned.filter(k => CARDS[k].k === 'f');
+  const uSc = k => abUnitScore(k, mode), iSc = k => abItemScore(k, mode), fSc = k => abFieldScore(k, mode);
+  if (aggro) {                                                    // ต้องมีตัวลงเร็วอย่างน้อย 6 ใบ แล้วที่เหลือเอา ATK/ธาตุแรงสุด
+    const early = () => S.deck.filter(x => CARDS[x].k === 'm' && CARDS[x].cost <= 3).length;
+    fill(units.filter(k => CARDS[k].cost <= 3), uSc, () => early() < Math.min(6, target.m));
+    fill(units, uSc, () => kindN('m') < target.m);
+  } else {                                                        // เกลี่ย Cost: ต่ำ(≤2) 38% · กลาง(3-5) 46% · สูง(6+) ที่เหลือ
+    const tg = { low: Math.round(target.m * .38), mid: Math.round(target.m * .46) }; tg.high = target.m - tg.low - tg.mid;
+    const bN = b => S.deck.filter(x => CARDS[x].k === 'm' && costBucket(CARDS[x]) === b).length;
+    ['high', 'low', 'mid'].forEach(b => fill(units.filter(k => costBucket(CARDS[k]) === b), uSc, () => bN(b) < tg[b] && kindN('m') < target.m));
+    fill(units, uSc, () => kindN('m') < target.m);                // บัคเก็ตไหนการ์ดไม่พอ → เติมจากที่เหลือ
+  }
+  fill(fields, fSc, () => kindN('f') < target.f);
+  fill(items, iSc, () => kindN('i') < target.i);
+  [[units, uSc], [items, iSc], [fields, fSc]].forEach(p => fill(p[0], p[1], () => S.deck.length < size));   // ยังไม่ครบ → เติมจากที่เหลือ
   S.deck.sort(byCostName);
+  return { n: S.deck.length, core };
+}
+function autoBuildHTML() {
+  const nn = newCount(), n = S.deck.length;
+  return `<div class="mx-mh"><h3>🎲 จัดเด็คอัตโนมัติ</h3><button class="mx-x" data-act="close">✕</button></div>
+    <small class="mx-dim-t">เลือกสไตล์ — ระบบจัดให้ครบ ${CONFIG.deck.size} ใบตามกติกาโควตา${n ? ` · เด็คปัจจุบัน (${n} ใบ) จะถูกแทนที่` : ''}</small>
+    <div class="mx-abm">
+      <button class="mx-ab" data-act="autobuild" data-m="balanced"><b>⚖ สมดุล <i>Balanced</i></b><small>เกลี่ย Cost ต่ำ-กลาง-สูงให้พอดี เน้นหลากหลายชนิดเพื่อติดคอมโบ</small></button>
+      <button class="mx-ab red" data-act="autobuild" data-m="aggro"><b>⚔ สายโจมตีหนัก <i>Aggro / High ATK</i></b><small>เอายูนิต ATK สูงและธาตุ/สถานะที่ทำดาเมจแรง (ไฟ พิษ เลือดไหล ฯลฯ) มาเต็มเด็ค</small></button>
+      <button class="mx-ab gold" data-act="autobuild" data-m="new"><b>🆕 เน้นการ์ดใหม่ <i>Use NEW Cards</i></b><small>${nn ? `มีการ์ดใหม่ ${nn} ใบ — ใช้เป็นแกนหลัก แล้วเติมใบอื่นให้ครบเด็ค` : 'ยังไม่มีการ์ดใหม่ — ใช้การ์ดระดับหายากสูงสุดที่มีเป็นแกนหลักแทน'}</small></button>
+    </div>`;
 }
 
 /* =====================================================================
@@ -651,7 +713,7 @@ function deckHTML() {
       <div class="mx-bar"><i style="width:${Math.min(100, n / d.size * 100)}%"></i></div>
       ${v.ok ? '' : `<div class="mx-warn">${esc(v.errs.slice(0, 3).join(' · '))}</div>`}
       <div class="mx-grid mx-grid-s">${uniq.length ? uniq.map(k => tileHTML(k, { count: cnt[k] })).join('') : '<div class="mx-empty">ยังไม่มีการ์ดในเด็ค — แตะการ์ดด้านล่างเพื่อเพิ่ม</div>'}</div>
-      <div class="mx-row"><button class="mx-btn alt" data-act="autofill">🎲 เติมอัตโนมัติ</button><button class="mx-btn red" data-act="cleardeck">🗑 ล้างเด็ค</button></div>
+      <div class="mx-row"><button class="mx-btn alt" data-act="autofill">🎲 จัดเด็คอัตโนมัติ</button><button class="mx-btn red" data-act="cleardeck">🗑 ล้างเด็ค</button></div>
     </section>
     <section class="mx-panel">
       <h3>คลังการ์ดที่มี <small>(${pool.length} ใบ)</small></h3>
@@ -707,7 +769,7 @@ function openReveal(res) {
   if (RV) RV.timers.forEach(clearTimeout);
   const top = rvTop(res);
   RV = { res, top, stage: 0, flipped: res.map(() => false), timers: [], skipping: false };
-  const el = document.createElement('div'); el.id = 'mx-reveal'; el.className = 'a-' + top;
+  const el = document.createElement('div'); el.id = 'mx-reveal'; el.className = 'a-' + top + ' rv-idle';   // เริ่มแบบไม่มีสี/เอฟเฟกต์ — สีออร่าโผล่หลังกดเปิด
   root.appendChild(el);
   rvStage0();
 }
@@ -722,14 +784,20 @@ function rvStage0() {
 function rvOpen() {
   const el = rvEl(); if (!el || !RV || RV.stage !== 0) return;
   RV.stage = 0.5;
-  el.insertAdjacentHTML('beforeend', '<div class="rv-burst"></div>');
-  playUiSfx('reveal', RV.res);
-  if (RARITY.indexOf(RV.top) >= 3) rvShake(el);
-  RV.timers.push(setTimeout(rvStage1, 520));
+  el.classList.remove('rv-idle'); el.classList.add('rv-lit');            // จุดแสงสีตามระดับที่หายากที่สุด
+  const h = el.querySelector('.rv-hint'); if (h) h.textContent = 'กำลังเปิด…';
+  RV.timers.push(setTimeout(() => {
+    const e2 = rvEl(); if (!e2 || !RV || RV.stage !== 0.5) return;
+    e2.insertAdjacentHTML('beforeend', '<div class="rv-burst"></div>');
+    playUiSfx('reveal', RV.res);
+    if (RARITY.indexOf(RV.top) >= 3) rvShake(e2);
+  }, 900));
+  RV.timers.push(setTimeout(rvStage1, 1450));
 }
 function rvStage1() {
-  const el = rvEl(); if (!el || !RV) return;
+  const el = rvEl(); if (!el || !RV || RV.stage === 1) return;
   RV.stage = 1;
+  el.classList.remove('rv-idle'); el.classList.add('rv-lit');
   const n = RV.res.length;
   el.innerHTML = `<div class="rv-bg"></div><div class="rv-title">${n > 1 ? 'ผลการสุ่ม ×' + n : 'ผลการสุ่ม'}</div>
     <div class="rv-grid ${n === 1 ? 'one' : ''}">${RV.res.map((r, i) => `<div class="rv-card t-${r.tier}" data-act="rvflip" data-i="${i}"><div class="rv-in"><div class="rv-back"><span>MH</span><small>แตะเพื่อเปิด</small></div><div class="rv-front">${tileHTML(r.key, { isNew: r.isNew, sub: r.gold ? `ซ้ำ +🪙${r.gold}` : '' })}</div></div></div>`).join('')}</div>
@@ -997,7 +1065,8 @@ function uiSfxKind(action, el) {
   if (action === 'rvflip') return 'card';
   if (['rvopen', 'rvall', 'rvdone'].includes(action)) return 'menu';
   if (action === 'add') return 'deckAdd';
-  if (action === 'rem' || action === 'cleardeck' || action === 'autofill') return 'deckChange';
+  if (action === 'rem' || action === 'cleardeck' || action === 'autobuild') return 'deckChange';
+  if (action === 'autofill') return 'menu';
   if (['inspect','shopview','setshow','pickShow'].includes(action)) return 'card';
   if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff'].includes(action)) return 'menu';
   if (['battle','claimdaily','shopbuy','pickDiff','liveStart','challenge','liveChallenge','liveJoin','savesettings','cloudsync','login','logout'].includes(action)) return 'confirm';
@@ -1367,7 +1436,12 @@ function act(a, d, el) {
     case 'rem': { const i = S.deck.lastIndexOf(d.k); if (i >= 0) S.deck.splice(i, 1); save(); renderView(true); openModal(inspectHTML(d.k)); break; }
     case 'filter': UI.deck[d.f] = d.v; renderView(true); break;
     case 'colfilter': UI.col.rar = d.v; renderView(true); break;
-    case 'autofill': autoFill(); save(); renderView(true); toast('เติมเด็คอัตโนมัติแล้ว'); break;
+    case 'autofill': openModal(autoBuildHTML()); break;
+    case 'autobuild': {
+      if (!AB_MODES[d.m]) break;
+      const r = autoBuild(d.m), ok = validateDeck(S.deck).ok; save(); closeModal(); renderView(true);
+      toast(ok ? `จัดเด็คแบบ${AB_MODES[d.m]}แล้ว (${r.n}/${CONFIG.deck.size})${d.m === 'new' && r.core ? ` · ใช้การ์ดใหม่ ${r.core} ใบ` : ''}` : `คลังการ์ดยังไม่พอสำหรับเด็คครบ ${CONFIG.deck.size} ใบ — ได้ ${r.n} ใบ`);
+      break; }
     case 'cleardeck': S.deck = []; save(); renderView(true); break;
     case 'banner': UI.gacha.banner = d.v; renderView(true); break;
     case 'pull': doPull(+d.n); break;
@@ -1521,9 +1595,17 @@ const CSS = `
 @keyframes mxflip{from{opacity:0;transform:rotateY(90deg) scale(.7)}to{opacity:1;transform:none}}
 .mx-rv.t-apex .mx-tile,.mx-rv.t-disaster .mx-tile{filter:drop-shadow(0 0 8px #f0cf72)}
 /* ===== NEW! badge + จุดแจ้งเตือน ===== */
-.mx-tile .mx-newbadge{position:absolute;right:-4px;top:-6px;z-index:6;font-style:normal;font-size:11px;font-weight:900;letter-spacing:.3px;color:#fff;background:linear-gradient(135deg,#e0312a 0%,#f0b24a 100%);border:1px solid #fff8;border-radius:7px;padding:1px 6px;box-shadow:0 0 9px #f0b24add,0 1px 3px #000a;transform:rotate(8deg);animation:mxnewp 1s ease-in-out infinite alternate;pointer-events:none;text-shadow:0 1px 2px #0008}
+.mx-tile .mx-newbadge{position:absolute;right:-4px;top:-6px;z-index:4;font-style:normal;font-size:11px;font-weight:900;letter-spacing:.3px;color:#fff;background:linear-gradient(135deg,#e0312a 0%,#f0b24a 100%);border:1px solid #fff8;border-radius:7px;padding:1px 6px;box-shadow:0 0 9px #f0b24add,0 1px 3px #000a;transform:rotate(8deg);animation:mxnewp 1s ease-in-out infinite alternate;pointer-events:none;text-shadow:0 1px 2px #0008}
 @keyframes mxnewp{from{transform:rotate(8deg) scale(1)}to{transform:rotate(8deg) scale(1.14)}}
 .mx-newhint{margin:6px 0 2px;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;color:#ffe9a8;background:linear-gradient(90deg,#e0312a33,#f0b24a22);border:1px solid #f0b24a88}
+.mx-abm{display:flex;flex-direction:column;gap:9px;margin:12px 0 4px}
+#mhx .mx-ab{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:12px 13px;border-radius:11px;border:1px solid #7a6226;background:linear-gradient(#1f2a17,#10150c)}
+#mhx .mx-ab b{font-size:15px;color:#f0cf72}
+#mhx .mx-ab b i{font-style:normal;font-size:11px;font-weight:600;opacity:.7;margin-left:4px}
+#mhx .mx-ab small{font-size:12px;opacity:.85;line-height:1.35}
+#mhx .mx-ab.red{border-color:#a8402c;background:linear-gradient(#34170f,#150a07)}
+#mhx .mx-ab.red b{color:#ff9d84}
+#mhx .mx-ab.gold{border-color:#f0b24a;background:linear-gradient(#3a2b0a,#171006);box-shadow:0 0 12px #f0b24a33}
 #mx-nav button,#mhx .mx-navtile{position:relative}
 .mx-dot{position:absolute;top:4px;left:calc(50% + 9px);width:10px;height:10px;border-radius:50%;background:#ff3b30;border:2px solid #10150c;box-shadow:0 0 8px #ff3b30;text-decoration:none;animation:mxdotp 1.1s ease-in-out infinite alternate;pointer-events:none}
 .mx-navtile .mx-dot{top:7px;left:auto;right:9px}
@@ -1533,18 +1615,25 @@ const CSS = `
 #mx-reveal.a-epic{--a1:#f0dcff;--a2:#2a1040;--a3:#a05bd0}
 #mx-reveal.a-apex{--a1:#fff3c4;--a2:#4a3708;--a3:#f0b24a}
 #mx-reveal.a-disaster{--a1:#ffffff;--a2:#1c1036;--a3:#ff4fd8}
-#mx-reveal .rv-bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,var(--a3) 0,transparent 58%);opacity:.3;animation:rvbg 1.6s ease-in-out infinite alternate;pointer-events:none}
+#mx-reveal.rv-idle{--a1:#e6e8ec;--a2:#14171b;--a3:#6a7078}
+#mx-reveal .rv-bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,var(--a3) 0,transparent 58%);opacity:0;pointer-events:none}
+#mx-reveal.rv-lit .rv-bg{animation:rvbgin .9s ease-out both,rvbg 1.6s ease-in-out .9s infinite alternate}
+@keyframes rvbgin{from{opacity:0}to{opacity:.3}}
 @keyframes rvbg{to{opacity:.6;transform:scale(1.08)}}
 .rv-orbwrap{position:relative;width:220px;height:220px;display:flex;align-items:center;justify-content:center;cursor:pointer;animation:rvwob 1.2s ease-in-out infinite}
-.rv-ring{position:absolute;inset:-20px;border-radius:50%;background:conic-gradient(var(--a3),transparent 25%,var(--a1) 50%,transparent 75%,var(--a3));filter:blur(11px);opacity:.9;animation:rvspin 3s linear infinite}
+.rv-ring{position:absolute;inset:-20px;border-radius:50%;background:conic-gradient(var(--a3),transparent 25%,var(--a1) 50%,transparent 75%,var(--a3));filter:blur(11px);opacity:0;transition:opacity .8s;animation:rvspin 3s linear infinite}
+.rv-lit .rv-ring{opacity:.9}
 .a-apex .rv-ring{background:conic-gradient(#f0b24a,#fff1b0,#e8b03a,#ffd36a,#f0b24a)}
 .a-disaster .rv-ring{background:conic-gradient(#ff3b30,#ff9f0a,#ffd60a,#32d74b,#64d2ff,#5e5ce6,#ff4fd8,#ff3b30);animation-duration:1.6s}
-.rv-orb{position:relative;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--a1) 22%,var(--a3) 58%,#0b0e12 100%);box-shadow:0 0 44px var(--a3),inset 0 0 30px #0009}
-.a-disaster .rv-orb{background:radial-gradient(circle at 35% 30%,#fff 0,#ffe1ff 18%,#ff4fd8 45%,#4f6bff 75%,#0b0e12 100%)}
+.rv-orb{position:relative;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,#cfd3d8 22%,#6a7078 58%,#0b0e12 100%);box-shadow:0 0 16px #ffffff22,inset 0 0 30px #0009;transition:box-shadow .8s}
+.rv-orb::after{content:'';position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--a1) 22%,var(--a3) 58%,#0b0e12 100%);opacity:0;transition:opacity .8s}
+.rv-lit .rv-orb{box-shadow:0 0 44px var(--a3),inset 0 0 30px #0009}
+.rv-lit .rv-orb::after{opacity:1}
+.a-disaster .rv-orb::after{background:radial-gradient(circle at 35% 30%,#fff 0,#ffe1ff 18%,#ff4fd8 45%,#4f6bff 75%,#0b0e12 100%)}
 .rv-orbtxt{position:absolute;font-size:30px;font-weight:900;color:#fff;text-shadow:0 0 12px var(--a3),0 2px 4px #000}
 @keyframes rvspin{to{transform:rotate(360deg)}}
 @keyframes rvwob{50%{transform:scale(1.06) rotate(-2deg)}}
-.a-disaster .rv-orbwrap{animation:rvshake .32s linear infinite}
+.rv-lit.a-disaster .rv-orbwrap{animation:rvshake .32s linear infinite}
 @keyframes rvshake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,3px)}50%{transform:translate(4px,-3px)}75%{transform:translate(-3px,-2px)}}
 .rv-hint{margin-top:18px;font-weight:800;color:var(--a1);text-shadow:0 0 10px var(--a3);animation:mxpulse 1s infinite alternate}
 #mhx .rv-skip{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top,0px));z-index:3;padding:7px 12px;border-radius:10px;border:1px solid #c9a24b;background:#000a;color:#f0cf72;font-weight:800}
