@@ -338,7 +338,7 @@ let S = null;
 function defaultState() {
   const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
   return { v: 1, name: CONFIG.start.name, avatar: 1, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
-           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '' };
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {} };
 }
 function load() {
   let s = null;
@@ -346,10 +346,18 @@ function load() {
   S = s && s.v === 1 ? s : defaultState();
   normalizeS();
 }
+/* ---- ป้าย NEW!: การ์ดที่เพิ่งได้ครั้งแรกและยังไม่เคยเปิดดูรายละเอียด ---- */
+const isNewCard = k => !!(S.newCards && S.newCards[k] && S.owned[k]);
+const newCount = () => Object.keys(S.newCards || {}).filter(k => S.owned[k]).length;
+const anyNewCard = () => newCount() > 0;
+function markNew(k) { if (!S.newCards) S.newCards = {}; S.newCards[k] = Date.now(); }
+function clearNew(k) { if (S.newCards && S.newCards[k]) { delete S.newCards[k]; save(); return true; } return false; }
 function normalizeS() {
   S.owned = S.owned || {}; S.friends = Array.isArray(S.friends) ? S.friends : []; S.code = S.code || ''; S.avatar = profileAvatar(S.avatar);
   S.deck = (S.deck || []).filter(k => CARDS[k] && ALL_KEYS.indexOf(k) >= 0 && S.owned[k]);
   Object.keys(S.owned || {}).forEach(k => { if (ALL_KEYS.indexOf(k) < 0) delete S.owned[k]; });
+  S.newCards = (S.newCards && typeof S.newCards === 'object') ? S.newCards : {};   // การ์ดที่เพิ่งได้มาและยังไม่เคยกดดู (ป้าย NEW!)
+  Object.keys(S.newCards).forEach(k => { if (!S.owned[k]) delete S.newCards[k]; });
   if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   ensureDaily();
@@ -540,7 +548,7 @@ function pullOne(forceMin, banner) {
   if (nb) { S.newbie.pity = np; if (np === 0) S.newbie.done = true; } else S.pity = np;
   const had = S.owned[key] || 0, over = had >= copyLimit(key);
   let gold = 0;
-  if (over) { gold = G.dupeGold[tier] || 10; S.gold += gold; } else S.owned[key] = had + 1;
+  if (over) { gold = G.dupeGold[tier] || 10; S.gold += gold; } else { S.owned[key] = had + 1; if (!had) markNew(key); }
   return { key, tier, isNew: !had, gold };
 }
 function doPull(n) {
@@ -555,14 +563,14 @@ function doPull(n) {
   if (n === 10 && RARITY.indexOf(CONFIG.gacha.tenGuarantee) > 0 && !res.some(r => RARITY.indexOf(r.tier) >= RARITY.indexOf(CONFIG.gacha.tenGuarantee))) {
     // อัปเกรดใบสุดท้าย (คืนค่าที่ pullOne ใบสุดท้ายทำไว้ แล้วสุ่มใหม่แบบบังคับระดับต่ำสุด)
     const last = res.pop();
-    if (last.gold) S.gold -= last.gold; else S.owned[last.key]--;
+    if (last.gold) S.gold -= last.gold; else { S.owned[last.key]--; if (last.isNew && S.newCards) delete S.newCards[last.key]; }
     S.pulls--; S.pity = snap.p; if (snap.n) S.newbie = snap.n;
     res.push(pullOne(CONFIG.gacha.tenGuarantee, bn));
   }
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   save(); renderTop(); renderView();
-  openModal(gachaResultHTML(res), 'mx-gres');
-  playUiSfx('reveal', res);
+  closeModal();
+  openReveal(res);
 }
 
 /* =====================================================================
@@ -584,7 +592,7 @@ function tileHTML(key, o) {
   o = o || {};
   const badge = o.count != null ? `<i class="mx-cnt">×${o.count}</i>` : '';
   const sub = o.sub ? `<i class="mx-sub">${o.sub}</i>` : '';
-  const nw = o.isNew ? '<i class="mx-new">NEW</i>' : '';
+  const nw = o.isNew ? '<i class="mx-newbadge">NEW!</i>' : '';
   return `<div class="mx-tile ${o.locked ? 'mx-lock' : ''} ${o.dim ? 'mx-dim' : ''}" data-act="inspect" data-k="${key}">${cardHTML(key)}${badge}${nw}${sub}${o.locked ? '<b class="mx-q">?</b>' : ''}</div>`;
 }
 const chipHTML = (txt, color) => `<span class="mx-chip" style="--cc:${color || '#c9a24b'}">${txt}</span>`;
@@ -614,7 +622,7 @@ function lobbyHTML() {
     </div>
     <div class="mx-tiles">
       <button class="mx-navtile mx-daily-tile" data-act="nav" data-p="daily"><b>🎁</b>ล็อกอิน & ภารกิจรายวัน</button>
-      ${[['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่มกาชา'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลังมอนสเตอร์'], ['combos', '🔗', 'คอมโบ']].map(t => `<button class="mx-navtile" data-act="nav" data-p="${t[0]}"><b>${t[1]}</b>${t[2]}</button>`).join('')}
+      ${[['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่มกาชา'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลังมอนสเตอร์'], ['combos', '🔗', 'คอมโบ']].map(t => `<button class="mx-navtile" data-act="nav" data-p="${t[0]}">${t[0] === 'deck' && anyNewCard() ? '<u class="mx-dot"></u>' : ''}<b>${t[1]}</b>${t[2]}</button>`).join('')}
     </div>
   </div>`;
 }
@@ -631,7 +639,8 @@ function deckHTML() {
   if (F.rar !== 'all') pool = pool.filter(k => groupOf(CARDS[k]) === F.rar);
   if (F.el !== 'all') pool = pool.filter(k => elsOf(CARDS[k]).indexOf(F.el) >= 0);
   if (F.cost !== 'all') pool = pool.filter(k => F.cost === '7' ? CARDS[k].cost >= 7 : CARDS[k].cost === +F.cost);
-  pool.sort(byCostName);
+  pool.sort((a, b) => (isNewCard(b) - isNewCard(a)) || byCostName(a, b));   // การ์ด NEW! อยู่บนสุดเสมอ
+  const nNew = pool.filter(isNewCard).length;
   const seg = (name, val, label) => `<button class="mx-seg ${F[name] === val ? 'on' : ''}" data-act="filter" data-f="${name}" data-v="${val}">${label}</button>`;
   return `<div class="mx-page-h"><h2>🃏 จัดเด็ค</h2>
       <div class="mx-h-btns"><button class="mx-mini" data-act="rules" data-t="0">📜 กฎการจัดเด็ค</button><button class="mx-mini" data-act="nav" data-p="combos">🔗 คอมโบ</button></div></div>
@@ -646,11 +655,12 @@ function deckHTML() {
     </section>
     <section class="mx-panel">
       <h3>คลังการ์ดที่มี <small>(${pool.length} ใบ)</small></h3>
+      ${nNew ? `<div class="mx-newhint">🆕 การ์ดใหม่ ${nNew} ใบ อยู่บนสุด — แตะดูรายละเอียดเพื่อเอาป้ายออก</div>` : ''}
       <div class="mx-seggrp">${seg('type', 'all', 'ทั้งหมด')}${seg('type', 'm', 'ยูนิต')}${seg('type', 'i', 'ไอเทม')}${seg('type', 'f', 'สถานที่')}</div>
       <div class="mx-seggrp">${seg('rar', 'all', 'ทุกระดับ')}${RARITY.map(r => seg('rar', r, RAR_LABEL[r])).join('')}</div>
       <div class="mx-seggrp">${seg('el', 'all', 'ทุกธาตุ')}${['n', 'f', 'w', 't', 'i', 'p', 'd', 'z', 's', 'b', 'x'].map(e => seg('el', e, `${EL_ICON[e]}`)).join('')}</div>
       <div class="mx-seggrp">${seg('cost', 'all', 'ทุก Cost')}${['0', '1', '2', '3', '4', '5', '6', '7'].map(c => seg('cost', c, c === '7' ? '7+' : c)).join('')}</div>
-      <div class="mx-grid">${pool.length ? pool.map(k => tileHTML(k, { sub: `${cnt[k] || 0}/${Math.min(S.owned[k], copyLimit(k))}`, dim: !!whyCannotAdd(k) && !cnt[k] })).join('') : '<div class="mx-empty">ไม่พบการ์ดตามตัวกรอง</div>'}</div>
+      <div class="mx-grid">${pool.length ? pool.map(k => tileHTML(k, { sub: `${cnt[k] || 0}/${Math.min(S.owned[k], copyLimit(k))}`, dim: !!whyCannotAdd(k) && !cnt[k], isNew: isNewCard(k) })).join('') : '<div class="mx-empty">ไม่พบการ์ดตามตัวกรอง</div>'}</div>
     </section>`;
 }
 
@@ -687,6 +697,80 @@ function gachaHTML() {
       <small class="mx-dim-t">สุ่มทั้งหมด ${S.pulls} ครั้ง · ได้ซ้ำเกินโควตาจะแปลงเป็นเหรียญ 🪙</small>
     </section>`;
 }
+/* ===== กาชา: หน้าจอลุ้นก่อนเปิดผล (ลูกแก้วเรืองแสง → เปิดทีละใบ / เปิดทั้งหมด) ===== */
+let RV = null;
+function rvTop(res) { return res.reduce((m, r) => RARITY.indexOf(r.tier) > RARITY.indexOf(m) ? r.tier : m, 'common'); }
+function rvEl() { return document.getElementById('mx-reveal'); }
+function rvShake(el) { el.classList.remove('rv-shake'); void el.offsetWidth; el.classList.add('rv-shake'); setTimeout(() => el && el.classList.remove('rv-shake'), 650); }
+function openReveal(res) {
+  const old = rvEl(); if (old) old.remove();
+  if (RV) RV.timers.forEach(clearTimeout);
+  const top = rvTop(res);
+  RV = { res, top, stage: 0, flipped: res.map(() => false), timers: [], skipping: false };
+  const el = document.createElement('div'); el.id = 'mx-reveal'; el.className = 'a-' + top;
+  root.appendChild(el);
+  rvStage0();
+}
+function rvStage0() {
+  const el = rvEl(); if (!el || !RV) return;
+  const n = RV.res.length;
+  el.innerHTML = `<div class="rv-bg"></div>
+    <button class="rv-skip" data-act="rvall">⏩ เปิดทั้งหมด</button>
+    <div class="rv-orbwrap" data-act="rvopen"><div class="rv-ring"></div><div class="rv-orb"></div><div class="rv-orbtxt">×${n}</div></div>
+    <div class="rv-hint">แตะลูกแก้วเพื่อเปิดผล</div>`;
+}
+function rvOpen() {
+  const el = rvEl(); if (!el || !RV || RV.stage !== 0) return;
+  RV.stage = 0.5;
+  el.insertAdjacentHTML('beforeend', '<div class="rv-burst"></div>');
+  playUiSfx('reveal', RV.res);
+  if (RARITY.indexOf(RV.top) >= 3) rvShake(el);
+  RV.timers.push(setTimeout(rvStage1, 520));
+}
+function rvStage1() {
+  const el = rvEl(); if (!el || !RV) return;
+  RV.stage = 1;
+  const n = RV.res.length;
+  el.innerHTML = `<div class="rv-bg"></div><div class="rv-title">${n > 1 ? 'ผลการสุ่ม ×' + n : 'ผลการสุ่ม'}</div>
+    <div class="rv-grid ${n === 1 ? 'one' : ''}">${RV.res.map((r, i) => `<div class="rv-card t-${r.tier}" data-act="rvflip" data-i="${i}"><div class="rv-in"><div class="rv-back"><span>MH</span><small>แตะเพื่อเปิด</small></div><div class="rv-front">${tileHTML(r.key, { isNew: r.isNew, sub: r.gold ? `ซ้ำ +🪙${r.gold}` : '' })}</div></div></div>`).join('')}</div>
+    <div class="rv-sum" id="rv-sum"></div><div class="rv-bar" id="rv-bar"></div>`;
+  rvBar();
+}
+function rvSummary() {
+  const cnt = {}; RV.res.forEach(r => { cnt[r.tier] = (cnt[r.tier] || 0) + 1; });
+  const chips = RARITY.slice().reverse().filter(t => cnt[t]).map(t => chipHTML(`${RAR_LABEL[t]} ×${cnt[t]}`, RAR_COLOR[t])).join('');
+  const nw = RV.res.filter(r => r.isNew).length, gold = RV.res.reduce((a, r) => a + (r.gold || 0), 0);
+  return `<div class="rv-chips">${chips}</div><small>${nw ? `🆕 การ์ดใหม่ ${nw} ใบ — ดูได้ที่หน้าจัดเด็คและคลัง` : 'ไม่มีการ์ดใหม่ในรอบนี้'}${gold ? ` · ซ้ำแปลงเป็น 🪙${gold}` : ''}</small>`;
+}
+function rvBar() {
+  const bar = document.getElementById('rv-bar'); if (!bar || !RV) return;
+  const left = RV.flipped.filter(f => !f).length;
+  bar.innerHTML = left ? `<button class="mx-btn alt" data-act="rvall">⏩ เปิดทั้งหมด (${left})</button>` : '<button class="mx-btn" data-act="rvdone">ตกลง</button>';
+  const sum = document.getElementById('rv-sum'); if (sum) sum.innerHTML = left ? '' : rvSummary();
+}
+function rvFlip(i, quiet) {
+  const el = rvEl(); if (!el || !RV || RV.stage !== 1 || RV.flipped[i] || !RV.res[i]) return;
+  RV.flipped[i] = true;
+  const c = el.querySelector(`.rv-card[data-i="${i}"]`); if (c) c.classList.add('on');
+  const rank = RARITY.indexOf(RV.res[i].tier);
+  if (!quiet && rank >= 2) playUiSfx('reveal', [RV.res[i]]);
+  if (rank >= 3) rvShake(el);
+  rvBar();
+}
+function rvAll() {
+  if (!RV || RV.skipping) return;
+  RV.skipping = true;
+  if (RV.stage < 1) rvStage1();
+  playUiSfx('reveal', RV.res);
+  let k = 0;
+  RV.res.forEach((r, i) => { if (!RV.flipped[i]) { RV.timers.push(setTimeout(() => rvFlip(i, true), 80 + k * 110)); k++; } });
+  RV.timers.push(setTimeout(() => { if (RV) RV.skipping = false; }, 160 + k * 110));
+}
+function rvDone() {
+  if (RV) { RV.timers.forEach(clearTimeout); RV = null; }
+  const el = rvEl(); if (el) el.remove();
+  renderView(true);
+}
 function gachaResultHTML(res) {
   return `<div class="mx-mh"><h3>ผลการสุ่ม</h3><button class="mx-x" data-act="close">✕</button></div>
     <div class="mx-grid mx-grid-s mx-reveal">${res.map((r, i) => `<div style="animation-delay:${i * 110}ms" class="mx-rv t-${r.tier}">${tileHTML(r.key, { isNew: r.isNew, sub: r.gold ? `ซ้ำ +🪙${r.gold}` : '' })}</div>`).join('')}</div>
@@ -722,7 +806,7 @@ function collectionHTML() {
       <div class="mx-seggrp"><button class="mx-seg ${F.rar === 'all' ? 'on' : ''}" data-act="colfilter" data-v="all">ทั้งหมด</button>${groups.map(grp => `<button class="mx-seg ${F.rar === grp ? 'on' : ''}" data-act="colfilter" data-v="${grp}">${RAR_LABEL[grp]}</button>`).join('')}</div>
     </section>
     ${groups.filter(grp => F.rar === 'all' || F.rar === grp).map(grp => { const ks = keysOf(grp); return ks.length ? `<section class="mx-panel"><h3 style="color:${RAR_COLOR[grp]}">${RAR_LABEL[grp]} <small>${ks.filter(own).length}/${ks.length}</small></h3>
-      <div class="mx-grid">${ks.map(k => tileHTML(k, { locked: !own(k), count: S.owned[k] > 1 ? S.owned[k] : null })).join('')}</div></section>` : ''; }).join('')}`;
+      <div class="mx-grid">${ks.map(k => tileHTML(k, { locked: !own(k), count: S.owned[k] > 1 ? S.owned[k] : null, isNew: isNewCard(k) })).join('')}</div></section>` : ''; }).join('')}`;
 }
 
 /* ---- 5) RULES MODAL ---- */
@@ -791,6 +875,7 @@ function settingsHTML() {
     <div class="mx-profile-current">${profileAvatarHTML(S.avatar, 'mx-avatar mx-avatar-large')}<div><b>รูปโปรไฟล์ปัจจุบัน</b><small>เลือกรูปที่ต้องการใช้</small></div></div>
     <div class="mx-avatar-grid">${PROFILE_AVATARS.map(id => `<button class="mx-avatar-option ${profileAvatar(S.avatar) === id ? 'on' : ''}" data-act="pickavatar" data-avatar="${id}" aria-label="เลือกรูปโปรไฟล์ ${id}">${profileAvatarHTML(id, 'mx-avatar')}<span>${profileAvatar(S.avatar) === id ? '✓ เลือกอยู่' : 'เลือก'}</span></button>`).join('')}</div>
     <label class="mx-fld">ชื่อผู้เล่น<input id="mx-name" maxlength="16" value="${esc(S.name)}"></label>
+    <div class="mx-row"><button class="mx-btn" data-act="fullscreen">⛶ โหมดเต็มจอ (ซ่อนแถบบนของเบราว์เซอร์)</button></div>
     <div class="mx-row"><button class="mx-btn" data-act="savesettings">บันทึกชื่อ</button></div>`;
 }
 
@@ -861,7 +946,7 @@ function buyShop(i) {
   if (st === 'sold') return toast('ซื้อไปแล้ว');
   if (st === 'max') return toast('มีการ์ดใบนี้ครบโควตาแล้ว');
   if (st === 'poor') return toast('เหรียญทองไม่พอ');
-  S.gold -= shopPrice(it.k); S.owned[it.k] = (S.owned[it.k] || 0) + 1; it.sold = true;
+  S.gold -= shopPrice(it.k); if (!S.owned[it.k]) markNew(it.k); S.owned[it.k] = (S.owned[it.k] || 0) + 1; it.sold = true;
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   save(); renderTop(); renderView(true); closeModal(); toast(`ซื้อ ${CARDS[it.k].n} แล้ว!`);
 }
@@ -878,7 +963,7 @@ function renderTop() {
     <button class="mx-gear" data-act="settings" aria-label="ตั้งค่า">⚙</button>`;
 }
 function renderNav() {
-  $('#mx-nav', root).innerHTML = NAV.map(n => `<button class="${UI.page === n[0] ? 'on' : ''}" data-act="${n[0] === 'rules' ? 'rules' : 'nav'}" data-p="${n[0]}" data-t="0"><b>${n[1]}</b>${n[2]}</button>`).join('');
+  $('#mx-nav', root).innerHTML = NAV.map(n => `<button class="${UI.page === n[0] ? 'on' : ''}" data-act="${n[0] === 'rules' ? 'rules' : 'nav'}" data-p="${n[0]}" data-t="0">${n[0] === 'deck' && anyNewCard() ? '<u class="mx-dot"></u>' : ''}<b>${n[1]}</b>${n[2]}</button>`).join('');
 }
 function renderView(keepScroll) {
   const y = keepScroll ? viewEl.scrollTop : 0;
@@ -887,6 +972,14 @@ function renderView(keepScroll) {
   renderNav();
 }
 function go(p) { UI.page = p; closeModal(); renderView(); }
+/* โหมดเต็มจอ: ซ่อนแถบ URL/สถานะของเบราว์เซอร์ (Android Chrome รองรับ · iPhone Safari ไม่รองรับ) */
+function fsActive() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+async function toggleFS() {
+  try {
+    if (fsActive()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); }
+    else { const el = document.documentElement; await (el.requestFullscreen || el.webkitRequestFullscreen).call(el); }
+  } catch (e) { toast('เบราว์เซอร์นี้ไม่รองรับโหมดเต็มจอ'); }
+}
 function openModal(html, cls) {
   modalEl.innerHTML = `<div class="mx-sheet ${cls || ''}">${html}</div>`;
   modalEl.classList.add('on');
@@ -901,6 +994,8 @@ function toast(msg) {
 let uiAudioCtx = null;
 function uiSfxKind(action, el) {
   if (action === 'pull') return 'pull';
+  if (action === 'rvflip') return 'card';
+  if (['rvopen', 'rvall', 'rvdone'].includes(action)) return 'menu';
   if (action === 'add') return 'deckAdd';
   if (action === 'rem' || action === 'cleardeck' || action === 'autofill') return 'deckChange';
   if (['inspect','shopview','setshow','pickShow'].includes(action)) return 'card';
@@ -1249,6 +1344,7 @@ function act(a, d, el) {
     case 'shopview': ensureShop(); openModal(shopInspectHTML(+d.i)); break;
     case 'shopbuy': buyShop(+d.i); break;
     case 'close': closeModal(); break;
+    case 'fullscreen': toggleFS(); break;
     case 'battle': openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML()); break;
     case 'modeAI': openModal(diffHTML()); break;
     case 'modeFriend': openModal(friendsHTML()); break;
@@ -1262,7 +1358,11 @@ function act(a, d, el) {
     case 'copycode': try { navigator.clipboard.writeText(S.code).then(() => toast('คัดลอกรหัสแล้ว'), () => toast('รหัสของคุณ: ' + S.code)); } catch (e) { toast('รหัสของคุณ: ' + S.code); } break;
     case 'modeBack': openModal(modeHTML()); break;
     case 'pickDiff': startBattle(d.lv); break;
-    case 'inspect': if (d.k) openModal(inspectHTML(d.k)); break;
+    case 'inspect': if (d.k) { openModal(inspectHTML(d.k)); if (clearNew(d.k)) renderView(true); } break;
+    case 'rvopen': rvOpen(); break;
+    case 'rvflip': rvFlip(+d.i); break;
+    case 'rvall': rvAll(); break;
+    case 'rvdone': rvDone(); break;
     case 'add': { const w = whyCannotAdd(d.k); if (w) return toast(w); S.deck.push(d.k); S.deck.sort(byCostName); save(); renderView(true); openModal(inspectHTML(d.k)); break; }
     case 'rem': { const i = S.deck.lastIndexOf(d.k); if (i >= 0) S.deck.splice(i, 1); save(); renderView(true); openModal(inspectHTML(d.k)); break; }
     case 'filter': UI.deck[d.f] = d.v; renderView(true); break;
@@ -1420,6 +1520,60 @@ const CSS = `
 .mx-reveal .mx-rv{animation:mxflip .5s ease-out both}
 @keyframes mxflip{from{opacity:0;transform:rotateY(90deg) scale(.7)}to{opacity:1;transform:none}}
 .mx-rv.t-apex .mx-tile,.mx-rv.t-disaster .mx-tile{filter:drop-shadow(0 0 8px #f0cf72)}
+/* ===== NEW! badge + จุดแจ้งเตือน ===== */
+.mx-tile .mx-newbadge{position:absolute;right:-4px;top:-6px;z-index:6;font-style:normal;font-size:11px;font-weight:900;letter-spacing:.3px;color:#fff;background:linear-gradient(135deg,#e0312a 0%,#f0b24a 100%);border:1px solid #fff8;border-radius:7px;padding:1px 6px;box-shadow:0 0 9px #f0b24add,0 1px 3px #000a;transform:rotate(8deg);animation:mxnewp 1s ease-in-out infinite alternate;pointer-events:none;text-shadow:0 1px 2px #0008}
+@keyframes mxnewp{from{transform:rotate(8deg) scale(1)}to{transform:rotate(8deg) scale(1.14)}}
+.mx-newhint{margin:6px 0 2px;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;color:#ffe9a8;background:linear-gradient(90deg,#e0312a33,#f0b24a22);border:1px solid #f0b24a88}
+#mx-nav button,#mhx .mx-navtile{position:relative}
+.mx-dot{position:absolute;top:4px;left:calc(50% + 9px);width:10px;height:10px;border-radius:50%;background:#ff3b30;border:2px solid #10150c;box-shadow:0 0 8px #ff3b30;text-decoration:none;animation:mxdotp 1.1s ease-in-out infinite alternate;pointer-events:none}
+.mx-navtile .mx-dot{top:7px;left:auto;right:9px}
+@keyframes mxdotp{to{transform:scale(1.3);box-shadow:0 0 12px #ff3b30}}
+/* ===== Gacha reveal ===== */
+#mx-reveal{position:absolute;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;overflow:hidden;padding:14px;--a1:#eef8ff;--a2:#102a46;--a3:#7fb6ff;background:radial-gradient(ellipse at 50% 42%,var(--a2) 0,#06080a 72%)}
+#mx-reveal.a-epic{--a1:#f0dcff;--a2:#2a1040;--a3:#a05bd0}
+#mx-reveal.a-apex{--a1:#fff3c4;--a2:#4a3708;--a3:#f0b24a}
+#mx-reveal.a-disaster{--a1:#ffffff;--a2:#1c1036;--a3:#ff4fd8}
+#mx-reveal .rv-bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 42%,var(--a3) 0,transparent 58%);opacity:.3;animation:rvbg 1.6s ease-in-out infinite alternate;pointer-events:none}
+@keyframes rvbg{to{opacity:.6;transform:scale(1.08)}}
+.rv-orbwrap{position:relative;width:220px;height:220px;display:flex;align-items:center;justify-content:center;cursor:pointer;animation:rvwob 1.2s ease-in-out infinite}
+.rv-ring{position:absolute;inset:-20px;border-radius:50%;background:conic-gradient(var(--a3),transparent 25%,var(--a1) 50%,transparent 75%,var(--a3));filter:blur(11px);opacity:.9;animation:rvspin 3s linear infinite}
+.a-apex .rv-ring{background:conic-gradient(#f0b24a,#fff1b0,#e8b03a,#ffd36a,#f0b24a)}
+.a-disaster .rv-ring{background:conic-gradient(#ff3b30,#ff9f0a,#ffd60a,#32d74b,#64d2ff,#5e5ce6,#ff4fd8,#ff3b30);animation-duration:1.6s}
+.rv-orb{position:relative;width:150px;height:150px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff 0,var(--a1) 22%,var(--a3) 58%,#0b0e12 100%);box-shadow:0 0 44px var(--a3),inset 0 0 30px #0009}
+.a-disaster .rv-orb{background:radial-gradient(circle at 35% 30%,#fff 0,#ffe1ff 18%,#ff4fd8 45%,#4f6bff 75%,#0b0e12 100%)}
+.rv-orbtxt{position:absolute;font-size:30px;font-weight:900;color:#fff;text-shadow:0 0 12px var(--a3),0 2px 4px #000}
+@keyframes rvspin{to{transform:rotate(360deg)}}
+@keyframes rvwob{50%{transform:scale(1.06) rotate(-2deg)}}
+.a-disaster .rv-orbwrap{animation:rvshake .32s linear infinite}
+@keyframes rvshake{0%,100%{transform:translate(0,0)}25%{transform:translate(-4px,3px)}50%{transform:translate(4px,-3px)}75%{transform:translate(-3px,-2px)}}
+.rv-hint{margin-top:18px;font-weight:800;color:var(--a1);text-shadow:0 0 10px var(--a3);animation:mxpulse 1s infinite alternate}
+#mhx .rv-skip{position:absolute;right:14px;top:calc(12px + env(safe-area-inset-top,0px));z-index:3;padding:7px 12px;border-radius:10px;border:1px solid #c9a24b;background:#000a;color:#f0cf72;font-weight:800}
+.rv-burst{position:absolute;inset:0;background:radial-gradient(circle,#fff 0,var(--a3) 28%,transparent 62%);animation:rvburst .6s ease-out both;pointer-events:none;z-index:4}
+@keyframes rvburst{from{opacity:1;transform:scale(.2)}to{opacity:0;transform:scale(2.4)}}
+#mx-reveal.rv-shake{animation:rvshake .12s linear 5}
+.rv-title{position:relative;font-size:17px;font-weight:900;color:var(--a1);text-shadow:0 0 12px var(--a3)}
+.rv-grid{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px 7px;width:min(94vw,520px);perspective:900px}
+.rv-grid.one{grid-template-columns:1fr;width:min(52vw,230px)}
+.rv-card{position:relative;aspect-ratio:965/1630;cursor:pointer}
+.rv-in{position:absolute;inset:0;transform-style:preserve-3d;transition:transform .6s cubic-bezier(.2,.8,.2,1)}
+.rv-card.on .rv-in{transform:rotateY(180deg)}
+.rv-back,.rv-front{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+.rv-back{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:8px;border:2px solid var(--a3);background:radial-gradient(circle at 50% 40%,#2a2f24 0,#0d100b 80%);box-shadow:0 0 12px var(--a3),inset 0 0 16px #000a;color:var(--a1);animation:rvback 1.3s ease-in-out infinite alternate}
+.rv-back span{font-size:20px;font-weight:900;letter-spacing:1px;text-shadow:0 0 8px var(--a3)}
+.rv-back small{font-size:9px;opacity:.8}
+.rv-grid.one .rv-back span{font-size:44px}.rv-grid.one .rv-back small{font-size:13px}
+@keyframes rvback{to{box-shadow:0 0 20px var(--a3),inset 0 0 16px #000a}}
+.rv-front{transform:rotateY(180deg);pointer-events:none}
+.rv-front .mx-tile{width:100%;height:100%}
+.rv-card.on.t-epic .rv-front{filter:drop-shadow(0 0 8px #a05bd0)}
+.rv-card.on.t-apex .rv-front{filter:drop-shadow(0 0 10px #f0b24a) drop-shadow(0 0 6px #ffd36a)}
+.rv-card.on.t-disaster .rv-front{animation:rvrainbow 1.4s linear infinite}
+@keyframes rvrainbow{0%{filter:drop-shadow(0 0 10px #ff3b30)}20%{filter:drop-shadow(0 0 10px #ffd60a)}40%{filter:drop-shadow(0 0 10px #32d74b)}60%{filter:drop-shadow(0 0 10px #64d2ff)}80%{filter:drop-shadow(0 0 10px #ff4fd8)}100%{filter:drop-shadow(0 0 10px #ff3b30)}}
+#mhx .rv-grid.one .card{font-size:calc(min(52vw,230px)*.13)}
+#mhx .rv-grid.one .card.art .pl,#mhx .rv-grid.one .card.art .pr{font-size:calc(min(52vw,230px)*.12)}
+.rv-sum{position:relative;min-height:38px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.rv-chips{display:flex;flex-wrap:wrap;gap:5px;justify-content:center}
+.rv-bar{position:relative;display:flex;width:min(86vw,320px)}
 .mx-tbl{width:100%;border-collapse:collapse;margin-bottom:8px}
 .mx-tbl th,.mx-tbl td{padding:5px 6px;border-bottom:1px solid #7a622644;text-align:left}
 .mx-ul{margin:6px 0 0;padding-left:18px;font-size:12px;opacity:.9}
@@ -1666,10 +1820,39 @@ function hookBattle() {
     const ov = document.getElementById('ov'); if (ov) ov.style.display = 'flex';
   };
 
+  /* ===== จัดพื้นที่หน้าจอสนาม: ย่อคำอธิบายการ์ด/สถานที่ + ปุ่มเต็มจอ + ปุ่มจบเทิร์นสำรอง ===== */
+  const fitCss = document.createElement('style'); fitCss.id = 'mx-fit-css';
+  fitCss.textContent = `
+#mid .m{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;line-height:1.35}
+#mid.mx-open .m{display:block;max-height:34vh;overflow-y:auto}
+#info .idesc{max-height:2.7em!important}
+#info.mx-open .idesc{max-height:30vh!important}
+#mx-fs-btn,#mx-end-fab{position:fixed;z-index:60;display:none;border:1px solid #c9a24b;color:#f0cf72;background:rgba(14,18,10,.82);font:800 13px inherit;border-radius:10px;padding:6px 10px}
+#mx-fs-btn{left:8px;top:calc(8px + env(safe-area-inset-top,0px))}
+#mx-end-fab{right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:11px 18px;font-size:15px;color:#fff;border-color:#f0cf72;background:linear-gradient(#a8402c,#6e2418)}`;
+  document.head.appendChild(fitCss);
+  /* แตะกล่องสถานที่/กล่องข้อมูลการ์ด = ขยาย/ย่อคำอธิบาย (ใช้ capture เพื่ออ่านค่า sel ก่อนที่เกมจะเคลียร์) */
+  document.addEventListener('click', ev => {
+    let selNow = null; try { selNow = sel; } catch (e) {}
+    const m = ev.target.closest && ev.target.closest('#mid'), inf = ev.target.closest && ev.target.closest('#info');
+    if (m && !selNow) m.classList.toggle('mx-open');
+    if (inf) inf.classList.toggle('mx-open');
+  }, true);
+  const fsb = document.createElement('button'); fsb.id = 'mx-fs-btn'; fsb.textContent = '⛶ เต็มจอ'; fsb.onclick = toggleFS;
+  document.body.appendChild(fsb);
+  const endFab = document.createElement('button'); endFab.id = 'mx-end-fab'; endFab.textContent = '⏭ จบเทิร์น';
+  endFab.onclick = () => { const eb = document.getElementById('end'); if (eb && !eb.disabled) eb.click(); };
+  document.body.appendChild(endFab);
+
   /* ตรวจจบเกม → ให้รางวัล (ครั้งเดียวต่อเกม) + ซ่อน/แสดงปุ่มยอมแพ้ */
   setInterval(() => {
     const g = curG();
-    sb.style.display = (g && g.p && !g.over && !root.classList.contains('on')) ? 'block' : 'none';
+    const inBattle = !!(g && g.p && !g.over && !root.classList.contains('on'));
+    sb.style.display = inBattle ? 'block' : 'none';
+    fsb.style.display = inBattle ? 'block' : 'none'; fsb.textContent = fsActive() ? '⤢ ออกเต็มจอ' : '⛶ เต็มจอ';
+    let needEnd = false; const eb = document.getElementById('end');
+    if (inBattle && g.cur === 0 && eb && !eb.disabled) { const r = eb.getBoundingClientRect(); needEnd = r.width === 0 || r.bottom > window.innerHeight - 2 || r.top < 0 || r.right > window.innerWidth + 1; }
+    endFab.style.display = needEnd ? 'block' : 'none';
     if (g && g.p && g.over && !g._mxDone) { g._mxDone = true; showReward(g._mxSurrenderBy ? (g._mxSurrenderBy === (AUTH.user&&AUTH.user.uid) ? 'surrender' : 'win') : (g.p[0].hp <= 0 ? 'lose' : 'win'), g); }
   }, 250);
 }
