@@ -338,7 +338,7 @@ let S = null;
 function defaultState() {
   const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
   return { v: 1, name: CONFIG.start.name, avatar: 1, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
-           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {} };
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} } };
 }
 function load() {
   let s = null;
@@ -358,6 +358,8 @@ function normalizeS() {
   Object.keys(S.owned || {}).forEach(k => { if (ALL_KEYS.indexOf(k) < 0) delete S.owned[k]; });
   S.newCards = (S.newCards && typeof S.newCards === 'object') ? S.newCards : {};   // การ์ดที่เพิ่งได้มาและยังไม่เคยกดดู (ป้าย NEW!)
   Object.keys(S.newCards).forEach(k => { if (!S.owned[k]) delete S.newCards[k]; });
+  S.quests = (S.quests && typeof S.quests === 'object') ? S.quests : {};   // ความคืบหน้าโหมดด่านล่า (ผ่านด่าน/รับรางวัลครั้งแรกแล้ว)
+  ['cleared', 'claimed'].forEach(k => { if (!S.quests[k] || typeof S.quests[k] !== 'object') S.quests[k] = {}; });
   if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   ensureDaily();
@@ -416,7 +418,7 @@ function recordDailyBattle(result, g) {
   }
   if (result === 'win') {
     S.daily.wins++;
-    if (g && g._mxLv === 'hard') S.daily.hardWins++;
+    if (g && g._mxLv === 'hard' && !g._mxQuest) S.daily.hardWins++;
   }
   save();
   if (UI.page === 'daily') renderView(true);
@@ -549,6 +551,152 @@ function autoBuildHTML() {
       <button class="mx-ab red" data-act="autobuild" data-m="aggro"><b>⚔ สายโจมตีหนัก <i>Aggro / High ATK</i></b><small>เอายูนิต ATK สูงและธาตุ/สถานะที่ทำดาเมจแรง (ไฟ พิษ เลือดไหล ฯลฯ) มาเต็มเด็ค</small></button>
       <button class="mx-ab gold" data-act="autobuild" data-m="new"><b>🆕 เน้นการ์ดใหม่ <i>Use NEW Cards</i></b><small>${nn ? `มีการ์ดใหม่ ${nn} ใบ — ใช้เป็นแกนหลัก แล้วเติมใบอื่นให้ครบเด็ค` : 'ยังไม่มีการ์ดใหม่ — ใช้การ์ดระดับหายากสูงสุดที่มีเป็นแกนหลักแทน'}</small></button>
     </div>`;
+}
+
+/* =====================================================================
+   HUNT QUESTS — โหมดด่านล่า 1★–5★ (ผ่านทีละด่าน · รางวัลครั้งแรกรับได้ครั้งเดียว · เซฟในบัญชี)
+   deck = สเปกเด็คศัตรูประจำด่าน "คีย์:จำนวน" (บอสไม่อยู่ในเด็ค — ลงสนามตั้งแต่เริ่มเกม)
+   bossAtk/bossHp = ตัวคูณสเตตัสบอส · hp = HP ผู้เล่นศัตรู · ai = ความฉลาดบอท (easy/normal/hard)
+   first = รางวัลผ่านด่านครั้งแรก (gems/tickets/gold/card) · win/lose = รางวัลเมื่อเล่นซ้ำ
+   ===================================================================== */
+const QUESTS = [
+  { id: 1, stars: 1, icon: '🌲', name: 'บุกป่าเริ่มต้น', en: 'Ancient Forest', boss: 'anj', bossAtk: 1.3, bossHp: 2.5, field: 'for', ai: 'easy', hp: 500,
+    desc: 'ป่าหนาทึบที่นักล่ามือใหม่ทุกคนต้องผ่าน — Anjanath บุกมากลางสนามตั้งแต่ต้นเกม',
+    deck: 'apt:3,jag:3,ves:2,bnh:2,kon:2,alt:2,gaj:2,bul:3,gjag:3,kulu:3,gizu:2,ggi:1,pao:1,bar:1,pot:3,fb:2,dpow:2,sbb:2,mpot:1',
+    first: { gems: 300, tickets: 2 }, win: { gold: 120, gems: 40 }, lose: { gold: 30, gems: 10 } },
+  { id: 2, stars: 2, icon: '☠', name: 'หนองน้ำพิษ', en: 'Poison Swamp', boss: 'puk', bossAtk: 1.4, bossHp: 2.6, field: 'ffr', ai: 'normal', hp: 500,
+    desc: 'หนองน้ำชื้นแฉะที่เต็มไปด้วยพิษ — Pukei-Pukei และฝูงสัตว์พิษรอคุณอยู่',
+    deck: 'iop:3,ves:2,gen:2,bnh:2,zam:2,puk:2,nsp:2,ggi:2,som:2,rlu:2,tet:2,odo:1,tgx:1,bul:2,gjag:3,pot:2,fb:3,sbb:3,dpow:1,mpot:1',
+    first: { gems: 500 }, win: { gold: 250, gems: 80 }, lose: { gold: 50, gems: 15 } },
+  { id: 3, stars: 3, icon: '❄', name: 'ทุ่งน้ำแข็งยะเยือก', en: 'Hoarfrost Reach', boss: 'vkh', bossAtk: .9, bossHp: 1.3, field: 'hfr', ai: 'normal', hp: 500,
+    desc: 'ทุ่งหิมะที่เย็นยะเยือก — Velkhana ราชินีน้ำแข็งครองสนามนี้',
+    deck: 'apt:2,kon:2,gaj:2,bul:2,gjag:2,gizu:2,pao:2,nsp:2,rlu:2,tet:2,gos:3,gam:2,miz:2,nar:1,tgx:1,odo:1,pot:3,mpot:2,fb:2,apow:1,dpow:1,sbb:1',
+    first: { gems: 800, tickets: 5 }, win: { gold: 400, gems: 120 }, lose: { gold: 80, gems: 20 } },
+  { id: 4, stars: 4, icon: '🌋', name: 'ภูเขาไฟเดือด', en: 'Lava Caverns', boss: 'teo', bossAtk: 1, bossHp: 1.4, field: 'lvc', ai: 'hard', hp: 500,
+    desc: 'ลาวาไหลทะลักทั่วถ้ำ — Teostra จอมเพลิงรอเผาทุกอย่างให้มอด',
+    deck: 'anj:3,rtn:2,rat:3,gla:2,bas:2,ser:1,bzl:1,odo:1,tgx:1,lun:1,bul:2,jag:2,kon:2,apt:2,zam:2,gjag:3,pot:2,mpot:3,fb:2,dpow:2,sbb:1',
+    first: { gems: 1000 }, win: { gold: 600, gems: 180 }, lose: { gold: 100, gems: 30 } },
+  { id: 5, stars: 5, icon: '☄', name: 'เขตแดนหายนะ', en: "Elder's Recess", boss: 'fat', bossAtk: .85, bossHp: 1, field: 'elr', ai: 'hard', hp: 500,
+    desc: 'ดินแดนที่ราชามังกรเก่าแก่ครอบครอง — Fatalis จอมหายนะตื่นขึ้นแล้ว',
+    deck: 'rat:3,gla:2,bzl:2,gos:2,gam:2,miz:2,tgx:2,odo:2,ser:2,nar:2,lun:1,teo:1,kir:1,ner:1,kus:1,bul:2,gjag:2,mpot:3,dpow:2,apow:2,sbb:2,wst:1',
+    first: { gems: 2000, tickets: 10 }, win: { gold: 900, gems: 250 }, lose: { gold: 150, gems: 40 } }
+];
+const AI_LV_NAME = { easy: 'ง่าย', normal: 'ปานกลาง', hard: 'ยาก' };
+const questCleared = id => !!(S.quests && S.quests.cleared && S.quests.cleared[id]);
+const questUnlocked = id => id <= 1 || questCleared(id - 1);
+const questDone = () => QUESTS.filter(q => questCleared(q.id)).length;
+function questDeck(st) {
+  const d = [];
+  st.deck.split(',').forEach(p => { const a = p.split(':'), k = a[0], n = +a[1] || 1; if (CARDS[k]) for (let i = 0; i < n; i++) d.push(k); });
+  return d;
+}
+function grantCard(key) {                                   // ให้การ์ดเข้าคลัง · ถ้ามีครบโควตาแล้ว → แปลงเป็นเหรียญเหมือนกาชา
+  const had = S.owned[key] || 0;
+  if (had >= copyLimit(key)) { const gold = CONFIG.gacha.dupeGold[tierOf(CARDS[key])] || 10; S.gold += gold; return { key, isNew: false, gold }; }
+  S.owned[key] = had + 1; if (!had) markNew(key);
+  return { key, isNew: !had, gold: 0 };
+}
+function questFirstHTML(q) {
+  const f = q.first, parts = [];
+  if (f.gems) parts.push(`💎 ${f.gems}`); if (f.tickets) parts.push(`🎫 ${f.tickets}`); if (f.gold) parts.push(`🪙 ${f.gold}`);
+  if (f.card) parts.push(`🃏 ${esc(CARDS[f.card].n)} <i style="color:${RAR_COLOR[groupOf(CARDS[f.card])]};font-style:normal">(${RAR_LABEL[groupOf(CARDS[f.card])]})</i>`);
+  return parts.join(' · ');
+}
+function questBoardHTML() {
+  return `<div class="mx-mh"><h3>🗺 โหมดด่านล่า <small>Hunt Quests</small></h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-dim-t">ผ่านแล้ว <b>${questDone()}/${QUESTS.length}</b> ด่าน · ผ่านด่านก่อนหน้าเพื่อปลดล็อกด่านถัดไป</div>
+    <div class="mx-qlist">${QUESTS.map(q => {
+      const lk = !questUnlocked(q.id), cl = questCleared(q.id);
+      return `<button class="mx-quest ${lk ? 'lock' : ''} ${cl ? 'clear' : ''}" data-act="questPick" data-id="${q.id}"><b>${lk ? '🔒' : q.icon}</b>
+        <span><strong>${'★'.repeat(q.stars)} ${esc(q.name)}</strong><small>${lk ? 'ปลดล็อกเมื่อผ่านด่าน ' + (q.id - 1) + '★' : '👹 บอส: ' + esc(CARDS[q.boss].n) + ' · ' + esc(q.en)}</small></span>${cl ? '<i class="mx-clear">CLEAR!</i>' : ''}</button>`;
+    }).join('')}</div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="modeBack">‹ กลับ</button></div>`;
+}
+function questDetailHTML(id) {
+  const q = QUESTS.find(x => x.id === id); if (!q) return questBoardHTML();
+  const b = CARDS[q.boss], f = CARDS[q.field], cl = questCleared(id), claimed = !!(S.quests.claimed && S.quests.claimed[id]);
+  return `<div class="mx-mh"><h3>${'★'.repeat(q.stars)} ${esc(q.name)}${cl ? ' <i class="mx-clear in">CLEAR!</i>' : ''}</h3><button class="mx-x" data-act="close">✕</button></div>
+    <p class="mx-desc">${esc(q.desc)}</p>
+    <div class="mx-insp"><div class="mx-insp-card">${cardHTML(q.boss)}</div>
+      <div class="mx-insp-info">
+        <div class="mx-chips">${chipHTML('👹 บอสประจำด่าน', '#d0452f')}${chipHTML(RAR_LABEL[groupOf(b)], RAR_COLOR[groupOf(b)])}${elChips(b)}</div>
+        <b style="color:#f0cf72">${esc(b.n)}</b>
+        <div class="mx-stats"><span>⚔ ATK <b>${Math.round(b.atk * q.bossAtk)}</b></span><span>♥ HP <b>${Math.round(b.hp * q.bossHp)}</b></span></div>
+        <div class="mx-own">ศัตรู HP <b>${q.hp}</b> · บอทระดับ <b>${AI_LV_NAME[q.ai]}</b><br>บอสลงสนามตั้งแต่เริ่มเกม (ช่องกลาง)</div>
+      </div></div>
+    <div class="mx-qfx"><b>🌍 Field Effect: ${esc(f.n)}</b><p>${esc(f.d || '')}</p><small>มีผลตั้งแต่เริ่มเกม (วางสถานที่ใบใหม่ทับได้ตามกติกา)</small></div>
+    <div class="mx-qrw"><b>🎁 รางวัลผ่านด่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(q)}</div>
+      <small>เล่นซ้ำ: ชนะ 🪙${q.win.gold} 💎${q.win.gems} · แพ้ 🪙${q.lose.gold} 💎${q.lose.gems}</small></div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="modeQuest">‹ กลับ</button><button class="mx-btn" data-act="questStart" data-id="${q.id}">⚔ ออกล่า!</button></div>`;
+}
+function startQuest(id) {
+  const q = QUESTS.find(x => x.id === id); if (!q) return;
+  if (!questUnlocked(id)) { toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); return; }
+  if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
+  CHAL = null; QUEST = q; closeModal(); API.hide();
+  try { if (typeof window.startGame === 'function') window.startGame(); }
+  catch (e) { console.error('[MHUI] startGame error', e); QUEST = null; API.show(); }
+}
+/* ตั้งฉากต่อสู้ของด่าน: HP ศัตรู · สถานที่ประจำด่าน · บอสลงช่องกลางตั้งแต่เริ่ม (ใช้ playCard จริงของเกม เพื่อให้พาสซีฟ/คอมโบ/เอฟเฟกต์ทำงานครบ) */
+function questSetup(g, st) {
+  const E = g.p[1];
+  E.hp = st.hp;
+  const put = (key, slot) => {
+    E.hand.push(key);
+    const idx = E.hand.length - 1, cur = g.cur, cost = E.cost; let ok = false;
+    g.cur = 1; E.cost = 99;
+    try { ok = !!window.playCard(1, idx, slot); } catch (e) { console.warn('[MHUI] quest place failed', key, e); }
+    g.cur = cur; E.cost = cost;
+    if (!ok) { const i = E.hand.lastIndexOf(key); if (i >= 0) E.hand.splice(i, 1); }
+    return ok;
+  };
+  put(st.field);
+  if (put(st.boss, 2)) { const u = E.b[2]; if (u) { u.atk = Math.round(u.atk * st.bossAtk); u.mh = u.hp = Math.round(u.mh * st.bossHp); } }
+  try { if (typeof window.log === 'function') window.log(`🗺 ${st.stars}★ ${st.name} — บอส ${CARDS[st.boss].n}`); } catch (e) {}
+  questBanner(st);
+}
+function clearQuestBanner() { const o = document.getElementById('mx-qbanner'); if (o) o.remove(); }
+function questBanner(st) {
+  clearQuestBanner();
+  const f = CARDS[st.field], b = CARDS[st.boss];
+  const el = document.createElement('div'); el.id = 'mx-qbanner';
+  el.innerHTML = `<b>🗺 ${'★'.repeat(st.stars)} ${esc(st.name)}</b><span>👹 บอส: <b>${esc(b.n)}</b></span><span>🌍 Field Effect: <b>${esc(f.n)}</b></span><small>${esc(f.d || '')}</small><em>แตะเพื่อปิด</em>`;
+  el.onclick = () => el.remove();
+  document.body.appendChild(el);
+  setTimeout(() => { if (el.parentNode) { el.classList.add('out'); setTimeout(() => el.remove(), 600); } }, 7000);
+}
+function showQuestReward(res, g) {
+  clearQuestBanner();
+  recordDailyBattle(res, g);
+  const st = QUESTS.find(q => q.id === g._mxQuest); if (!st) return;
+  const r = { gold: 0, gems: 0, tickets: 0 }; let got = null, unlocked = null, first = false;
+  if (res === 'win') {
+    if (!S.quests.claimed[st.id]) {                          // รางวัลครั้งแรก: ตั้งธงก่อนให้รางวัลเสมอ → รับซ้ำไม่ได้
+      first = true; S.quests.claimed[st.id] = true; S.quests.cleared[st.id] = Date.now();
+      r.gems += st.first.gems || 0; r.tickets += st.first.tickets || 0; r.gold += st.first.gold || 0;
+      if (st.first.card) got = grantCard(st.first.card);
+      unlocked = QUESTS.find(q => q.id === st.id + 1) || null;
+    } else {
+      r.gold += st.win.gold; r.gems += st.win.gems;
+      if (!S.quests.cleared[st.id]) S.quests.cleared[st.id] = Date.now();
+    }
+  } else if (res === 'lose') { r.gold += st.lose.gold; r.gems += st.lose.gems; }
+  S.gold += r.gold; S.gems += r.gems; S.tickets += r.tickets; save(); try { renderTop(); } catch (e) {}
+  clearReward();
+  const t = document.getElementById('ovt'); if (!t) return;
+  const lbl = res === 'win' ? '🏆 ผ่านด่าน! <b style="color:#ff5a4d;border:2px solid #ff5a4d;border-radius:6px;padding:0 6px;letter-spacing:1px">CLEAR!</b>' : res === 'lose' ? '💔 ยังไม่ผ่านด่าน' : '🏳 ยอมแพ้ — ไม่ได้รับรางวัล';
+  const amt = [r.gold ? `🪙 +${r.gold}` : '', r.gems ? `💎 +${r.gems}` : '', r.tickets ? `🎫 +${r.tickets}` : ''].filter(Boolean).join(' &nbsp; ');
+  const el = document.createElement('div'); el.id = 'mx-reward';
+  el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
+  el.innerHTML = `${lbl}<br>` + (first ? '<small style="color:#8fe08f">🎉 รางวัลผ่านด่านครั้งแรก</small><br>' : '') +
+    (res === 'surrender' ? '' : `<b>${amt || '—'}</b><br>`) +
+    (got ? `<small>🃏 ${esc(CARDS[got.key].n)} ${got.isNew ? '<b style="color:#ffd36a">NEW!</b>' : `(มีครบโควตาแล้ว → 🪙 +${got.gold})`}</small><br>` : '') +
+    (unlocked ? `<small style="color:#8fe08f">🔓 ปลดล็อกด่าน ${unlocked.stars}★ ${esc(unlocked.name)} แล้ว</small><br>` : '') +
+    `<small style="opacity:.75">${'★'.repeat(st.stars)} ${esc(st.name)}</small><br>` +
+    '<button id="mx-q-board" style="margin-top:6px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf">🗺 เลือกด่าน</button>';
+  t.insertAdjacentElement('afterend', el);
+  const bb = document.getElementById('mx-q-board');
+  if (bb) bb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; API.show(); openModal(questBoardHTML()); };
 }
 
 /* =====================================================================
@@ -1159,6 +1307,7 @@ function modeHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
   return `<div class="mx-mh"><h3>⚔ เลือกโหมดเล่น</h3><button class="mx-x" data-act="close">✕</button></div>
     <button class="mx-mode" data-act="modeAI"><b>🤖</b><span><strong>เล่นคนเดียว (VS AI)</strong><small>ต่อสู้กับ AI · เลือกระดับความยากได้</small></span></button>
+    <button class="mx-mode" data-act="modeQuest"><b>🗺</b><span><strong>โหมดด่านล่า (Hunt Quests)</strong><small>ผ่านด่าน 1★–5★ สู้บอสประจำด่าน · รับรางวัลผ่านด่านครั้งแรก</small><small class="mx-rw">ผ่านแล้ว ${questDone()}/${QUESTS.length} ด่าน</small></span></button>
     <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>`;
 }
 function diffHTML() {
@@ -1416,6 +1565,9 @@ function act(a, d, el) {
     case 'fullscreen': toggleFS(); break;
     case 'battle': openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML()); break;
     case 'modeAI': openModal(diffHTML()); break;
+    case 'modeQuest': openModal(questBoardHTML()); break;
+    case 'questPick': { const id = +d.id; if (!questUnlocked(id)) toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); else openModal(questDetailHTML(id)); break; }
+    case 'questStart': startQuest(+d.id); break;
     case 'modeFriend': openModal(friendsHTML()); break;
     case 'addfriend': addFriend(); break;
     case 'challenge': challengeFriend(d.uid); break;
@@ -1598,6 +1750,24 @@ const CSS = `
 .mx-tile .mx-newbadge{position:absolute;right:-4px;top:-6px;z-index:4;font-style:normal;font-size:11px;font-weight:900;letter-spacing:.3px;color:#fff;background:linear-gradient(135deg,#e0312a 0%,#f0b24a 100%);border:1px solid #fff8;border-radius:7px;padding:1px 6px;box-shadow:0 0 9px #f0b24add,0 1px 3px #000a;transform:rotate(8deg);animation:mxnewp 1s ease-in-out infinite alternate;pointer-events:none;text-shadow:0 1px 2px #0008}
 @keyframes mxnewp{from{transform:rotate(8deg) scale(1)}to{transform:rotate(8deg) scale(1.14)}}
 .mx-newhint{margin:6px 0 2px;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;color:#ffe9a8;background:linear-gradient(90deg,#e0312a33,#f0b24a22);border:1px solid #f0b24a88}
+.mx-qlist{display:flex;flex-direction:column;gap:9px;margin:10px 0}
+#mhx .mx-quest{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border-radius:12px;border:1px solid #7a6226;background:linear-gradient(#1c2616,#10150c)}
+#mhx .mx-quest>b{font-size:28px;width:40px;text-align:center;font-weight:400}
+#mhx .mx-quest strong{display:block;font-size:15px;color:#f0cf72}
+#mhx .mx-quest small{display:block;font-size:12px;opacity:.85;margin-top:2px}
+#mhx .mx-quest.lock{opacity:.5;filter:grayscale(.85)}
+#mhx .mx-quest.clear{border-color:#3f9a5c;box-shadow:0 0 10px #3f9a5c44}
+.mx-clear{position:absolute;right:10px;top:9px;font-style:normal;font-weight:900;font-size:12px;letter-spacing:1px;color:#ff5a4d;border:2px solid #ff5a4d;border-radius:6px;padding:1px 6px;transform:rotate(-9deg);background:#000a;text-shadow:0 0 6px #ff5a4d66}
+.mx-clear.in{position:static;display:inline-block;margin-left:6px;vertical-align:middle}
+.mx-qfx{margin:10px 0;padding:9px 11px;border-radius:10px;border:1px solid #3f9a5c;background:linear-gradient(#15261a,#0d150f)}
+.mx-qfx b{color:#8fe08f}.mx-qfx p{margin:4px 0;font-size:13px;line-height:1.45}.mx-qfx small{opacity:.7}
+.mx-qrw{margin:8px 0;padding:9px 11px;border-radius:10px;border:1px solid #f0b24a;background:linear-gradient(#3a2b0a,#171006)}
+.mx-qrw b{color:#f0cf72}.mx-qrw .ok{color:#8fe08f;font-weight:800;margin-left:6px}.mx-qrw div{margin:4px 0;font-size:14px}.mx-qrw small{opacity:.8}
+#mx-qbanner{position:fixed;left:8px;right:8px;top:calc(48px + env(safe-area-inset-top,0px));z-index:75;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid #f0b24a;background:linear-gradient(#2a2010f2,#120d06f2);color:#f4ecd0;box-shadow:0 6px 22px #000c;animation:qbin .5s cubic-bezier(.2,.9,.2,1) both}
+#mx-qbanner b{color:#f0cf72;font-size:15px}#mx-qbanner span{font-size:13px}#mx-qbanner small{font-size:12px;opacity:.85;line-height:1.4}#mx-qbanner em{font-size:10px;opacity:.55;align-self:flex-end}
+#mx-qbanner.out{animation:qbout .6s ease-in both}
+@keyframes qbin{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:none}}
+@keyframes qbout{to{opacity:0;transform:translateY(-14px)}}
 .mx-abm{display:flex;flex-direction:column;gap:9px;margin:12px 0 4px}
 #mhx .mx-ab{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:12px 13px;border-radius:11px;border:1px solid #7a6226;background:linear-gradient(#1f2a17,#10150c)}
 #mhx .mx-ab b{font-size:15px;color:#f0cf72}
@@ -1794,9 +1964,9 @@ const API = {
   getDeck() { return S.deck.slice(); },
   startBattle
 };
-let lastLevel = CONFIG.battle.defaultLevel, CHAL = null;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
+let lastLevel = CONFIG.battle.defaultLevel, CHAL = null, QUEST = null;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
 function startBattle(lv, chal) {
-  CHAL = chal || null;
+  CHAL = chal || null; QUEST = null;
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
   if (lv && CONFIG.battle.levels[lv]) lastLevel = lv;
   closeModal(); API.hide();
@@ -1811,6 +1981,7 @@ function hookGame() {
       const mk = function () {
         const base = _mk.apply(this, arguments), n = calls++;
         if (n === 0 && CONFIG.applyDeckToGame && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
+        if (n === 1 && QUEST && typeof window.shuffle === 'function') return window.shuffle(questDeck(QUEST));   // ฝั่งศัตรู = เด็คประจำด่าน
         if (n === 1 && CHAL && CHAL.deck && typeof window.shuffle === 'function') return window.shuffle(CHAL.deck.slice());   // ฝั่ง AI ใช้เด็คของเพื่อน
         return base;
       };
@@ -1843,13 +2014,14 @@ function hookBattle() {
       try {
         const g = curG();
         if (g && g.p) {
-          g._mxLv = CHAL ? 'friend' : lastLevel; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : '';
+          g._mxLv = QUEST ? QUEST.ai : (CHAL ? 'friend' : lastLevel); g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0;
           /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
-          if (!CHAL) {
+          if (!CHAL && !QUEST) {
             const P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, lastLevel));
             const fix = k => aiAllowed(k, lastLevel) ? k : ok[Math.floor(Math.random() * ok.length)];
             if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
           }
+          if (QUEST) questSetup(g, QUEST); else clearQuestBanner();
           if (typeof window.render === 'function') window.render();
         }
         clearReward();
@@ -1860,7 +2032,7 @@ function hookBattle() {
     const _ao = window.aiOk;
     if (typeof _ao === 'function') window.aiOk = function (key) {
       const g = curG();
-      if (g && g._mxLv && !aiAllowed(key, g._mxLv)) return false;
+      if (g && g._mxLv && !g._mxQuest && !aiAllowed(key, g._mxLv)) return false;
       return _ao.apply(this, arguments);
     };
     if (typeof window.playCard === 'function' && !window.playCard.__mhDaily) {
@@ -1947,6 +2119,7 @@ function hookBattle() {
 }
 function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
 function showReward(res, g) {
+  if (g._mxQuest) { showQuestReward(res, g); return; }
   recordDailyBattle(res, g);
   const B = CONFIG.battle, isFriend = g._mxLv === 'friend';
   const L = isFriend ? Object.assign({}, B.friend, { name: (g._mxLivePvP ? 'PvP กับ ' : 'เด็คของ ') + (g._mxFriend || 'เพื่อน') }) : (B.levels[g._mxLv] || B.levels.normal);
