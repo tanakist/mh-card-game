@@ -227,7 +227,7 @@ function playCard0(p,i,slot,tgt){
    var n=c.ap||1;G.ap+=n;fl(p,-1,'+'+n+' AP','y pop');fxq.push({t:'apfx',o:p});sfx('engbuff');log(c.n+' \u2192 AP +'+n+' (เทิร์นนี้)');
   }else if(key=='fb'){
   var en=tgt&&tgt.o==1-p&&slotOf(tgt)>=0?[tgt]:units(1-p);if(!en.length)return false;
-  var t=en[R(en.length)];t.stun=1;applyFlashEffect(t);fl(t.o,slotOf(t),'💫 สตั้น','y');log('Flash Bomb สตั้น '+CARDS[t.key].n);
+  var t=en[R(en.length)];if(t.__raidBoss){fl(t.o,slotOf(t),'🛡 ไม่ติดสถานะ','y pop');log('Flash Bomb: '+CARDS[t.key].n+' ไม่ติดสตั้น')}else{t.stun=1;applyFlashEffect(t);fl(t.o,slotOf(t),'💫 สตั้น','y');log('Flash Bomb สตั้น '+CARDS[t.key].n)}
  }
  P.cost-=ec;P.hand.splice(i,1);return true;
 }
@@ -3322,7 +3322,7 @@ function kirStrike(k,tg){
         if(!alive(t)||slotOf(t)<0)return;
         log('Kirin: ฟ้าผ่าใส่ '+CARDS[t.key].n+' ('+dmg+' ดาเมจ) และสตั้น 1 เทิร์น');
         fl(t.o,slotOf(t),'⚡ ฟ้าผ่า!','y pop');dmgUnit(t,dmg,k,false);
-        if(alive(t)&&t.key!=='ala'){t.st=t.st||{};t.st.th=Math.max(t.st.th||0,1);t.stun=1;t.skip=1;fl(t.o,slotOf(t),'💫 STUN','y pop')}
+        if(alive(t)&&t.key!=='ala'&&!t.__raidBoss){t.st=t.st||{};t.st.th=Math.max(t.st.th||0,1);t.stun=1;t.skip=1;fl(t.o,slotOf(t),'💫 STUN','y pop')}
         render();
       },170);
     },base+i*KIR_STEP);
@@ -3699,7 +3699,7 @@ function kirStrike(k,tg){
  function alaFxApply(){
   if(!G)return;
   [0,1].forEach(function(o){G.p[o].b.forEach(function(u,i){
-   if(!u||u.key!=='ala'||!u.alaBurst||Date.now()-u.alaBurst>=ALA_MS)return;
+   if(!u||(u.key!=='ala'&&u.key!=='alr')||!u.alaBurst||Date.now()-u.alaBurst>=ALA_MS)return;
    var e=engSlot(o,i);if(e){e.classList.add('ala-burst');e.style.animationDelay=(-((Date.now()%1000)/1000)).toFixed(3)+'s'}
   })});
  }
@@ -3707,7 +3707,8 @@ function kirStrike(k,tg){
  render=function(){var r=_renderALA.apply(this,arguments);try{alaFxApply()}catch(e){}return r};
  function alaOrb(x,y,sz,col){var d=document.createElement('div');d.className='ala-orb';d.style.cssText+='left:'+(x-sz/2)+'px;top:'+(y-sz/2)+'px;width:'+sz+'px;height:'+sz+'px;background:radial-gradient(circle,#fff 0%,'+col+' 45%,rgba(0,0,0,0) 75%);box-shadow:0 0 12px 3px '+col;document.body.appendChild(d);return d}
  function alaSm(x){x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
- function alaBurst(a,t,d){
+ function alaBurst(a,t,d,opt){
+  opt=opt||{};var SRC=('src' in opt)?opt.src:a,LBL=opt.label||null;
   var g0=G,o=a.o,fin=0,tms=[],ints=[],ES=['f','i','t','w','d'];
   TGX_LOCK++;G.eng=(G.eng||0)+1;
   ALA_SND.load();
@@ -3715,11 +3716,11 @@ function kirStrike(k,tg){
   function T(f,ms){var x=setTimeout(function(){if(G!==g0){rel();return}f()},ms);tms.push(x)}
   var E=engSlot(o,slotOf(a));
   var foes=units(1-o).filter(function(v){return v!==t&&alive(v)});
-  log('Alatreon: ครบทั้ง 5 ธาตุ — ปลดปล่อยพลังโจมตีใส่ศัตรูทั้งหมด!');
-  if(!E||!E.animate){foes.forEach(function(v){if(alive(v))dmgUnit(v,d,a,false)});rel();return}
+  if(!LBL)log('Alatreon: ครบทั้ง 5 ธาตุ — ปลดปล่อยพลังโจมตีใส่ศัตรูทั้งหมด!');
+  if(!E||!E.animate){foes.forEach(function(v){if(alive(v))dmgUnit(v,d,SRC,false)});if(opt.after)try{opt.after()}catch(e){}rel();return}
   var r=E.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,W=window.innerWidth,H=window.innerHeight,C=ALA_CHARGE_MS;
   a.alaBurst=Date.now(); /* ช่วงสะสมธาตุไม่มีเสียง — เสียงเริ่มตอนระเบิดใส่ศัตรู */
-  try{fl(o,slotOf(a),'🌈 ครบ 5 ธาตุ!','y pop')}catch(e){}
+  try{fl(o,slotOf(a),LBL||'🌈 ครบ 5 ธาตุ!','y pop')}catch(e){}
   try{render()}catch(e){}
   /* --- สะสมธาตุ: ออร์บ 5 สี (สีละ 2 ดวง) บินเข้ามาแล้ววนรอบตัว + วงแหวนสีธาตุแผ่ออกทีละสี --- */
   ES.forEach(function(el,k){
@@ -3751,14 +3752,16 @@ function kirStrike(k,tg){
    /* ความเสียหายจริง: ตอนออร์บชุดสุดท้ายถึงเป้าหมาย */
    T(function(){
     try{targets.forEach(function(tg){kFlash(tg.x,tg.y,tg.w*2,'#ffffff',380);if(tg.e&&tg.e.animate)try{tg.e.animate([{transform:'translate(0,0)'},{transform:'translate(-7px,2px)'},{transform:'translate(7px,-2px)'},{transform:'translate(-5px,1px)'},{transform:'translate(4px,0)'},{transform:'translate(0,0)'}],{duration:480,easing:'linear'})}catch(e2){}})}catch(e){}
-    foes.forEach(function(v){if(alive(v)){try{fl(v.o,slotOf(v),'🌈 -'+d,'r pop')}catch(e){}dmgUnit(v,d,a,false)}});
+    foes.forEach(function(v){if(alive(v)){try{fl(v.o,slotOf(v),'🌈 -'+d,'r pop')}catch(e){}dmgUnit(v,d,SRC,false)}});
+    if(opt.after)try{opt.after()}catch(e){}
     try{render()}catch(e){}
    },FLY+ES.length*45+targets.length*30);
   },C);
   /* ประกายรุ้งลอยค้างหลังระเบิดแล้วจบ */
   var emb=setInterval(function(){if(G!==g0||!a.alaBurst){clearInterval(emb);return}if(Date.now()-a.alaBurst<C)return;try{var el=ES[Math.floor(Math.random()*5)],q=alaOrb(cx+(Math.random()-.5)*r.width*1.4,cy+(Math.random()-.5)*r.height,6+Math.random()*7,ALA_COL[el]);q.animate([{opacity:.95,transform:'translate(0,0) scale(1)'},{opacity:0,transform:'translate(0,-'+(25+Math.random()*35)+'px) scale(.2)'}],{duration:700,easing:'ease-out',fill:'forwards'});setTimeout(function(){q.remove()},760)}catch(e){}},90);ints.push(emb);
-  T(function(){rel()},ALA_MS);
+  T(function(){rel()},opt.endMs||ALA_MS);
  }
+ window.alaBurst=alaBurst; /* ให้เรดบอส (mh-ui.js) เรียกใช้เอฟเฟค+เสียงชุดเดียวกัน */
  /* Alatreon: choose the target's weakness for its attack; attacks by elemental foes are neutralized. */
  var _elOf=elOf;
  elOf=function(u){if(u&&u.__alaNeutral)return [];if(u&&u.__alaElement)return [u.__alaElement];return _elOf.apply(this,arguments)};
@@ -5292,7 +5295,8 @@ function rajangCheck(u){
    var t=G.p[1-u.o].b[s];
    if(!t)log('Nightshade Paolumu: ไม่มียูนิตฝั่งตรงข้ามอยู่ด้านหน้า');
    else if(CARDS[t.key].cost>=c.cost)log('Nightshade Paolumu: '+nm(t)+' มี Cost ไม่ต่ำกว่า เป่าไม่หลับ');
-   else{t.st.sl=Math.max(t.st.sl||0,1);fl(t.o,slotOf(t),'💤 SLEEP','y pop');log('Nightshade Paolumu เป่าลมให้ '+nm(t)+' หลับ 1 เทิร์น')}}
+   else if(t.__raidBoss)log('Nightshade Paolumu: '+nm(t)+' ไม่ติดสถานะหลับ');
+    else{t.st.sl=Math.max(t.st.sl||0,1);fl(t.o,slotOf(t),'💤 SLEEP','y pop');log('Nightshade Paolumu เป่าลมให้ '+nm(t)+' หลับ 1 เทิร์น')}}
   else if(u.key==='ggi')ggiEnter(u);
   return r};
 

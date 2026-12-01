@@ -789,7 +789,7 @@ function raidHTML() {
     <section class="mx-panel"><h3>📜 กติกาการล่า</h3>
       <div class="mx-rphases">${RAID.phases.map((p, i) => `<div class="mx-rph"><b>${p.icon} เทิร์น ${p.turns}</b><span>${p.name}${p.enraged ? ' · บอสโจมตีแรงขึ้น' : ''}</span><em>แพ้ทาง ${p.weakTxt}</em><small>⚠ Escaton Judgment เทิร์น ${(i + 1) * 4} · เกจเบรก ${fmt(p.topple)}</small></div>`).join('')}</div>
       <ul class="mx-ul">
-        <li>Alatreon ยืนเป็นการ์ดกลางสนามฝั่งศัตรู — แตะยูนิตของคุณแล้วแตะการ์ดบอสเพื่อโจมตี ใช้ไอเทมใส่ได้ (<b>Flash Bomb</b> ทำให้บอสพลาดโจมตีปกติ 1 เทิร์น) · ดาเมจที่ทำได้ = คะแนน</li>
+        <li>Alatreon ยืนเป็นการ์ดกลางสนามฝั่งศัตรู — แตะยูนิตของคุณแล้วแตะการ์ดบอสเพื่อโจมตี ใช้ไอเทมใส่ได้ (บอสไม่ติด <b>สตั้น</b> หรือสถานะหยุดเทิร์นทุกชนิด — Flash Bomb ไม่ได้ผล) · ดาเมจที่ทำได้ = คะแนน</li>
         <li>ทุกเทิร์นหลังคุณจบเทิร์น Alatreon จะโจมตียูนิตฝั่งคุณ (เฟสละ 2-3 ครั้ง) ถ้าไม่มียูนิตจะโจมตีตัวคุณโดยตรง</li>
         <li>การโจมตีมีโอกาสทำให้ยูนิตติด <b>Dragonblight</b> — ATK ลด 25% นาน 2 เทิร์น <b>ฮีลยูนิตเพื่อล้างสถานะ</b></li>
         <li>ยูนิตธาตุแพ้ทางของเฟสนั้นตีบอสแรงขึ้น ×1.5 และดาเมจนั้นสะสมใน <b>Topple Gauge</b></li>
@@ -814,7 +814,7 @@ function raidMakeCard() {
   if (!CARDS.alr) {
     const a = CARDS.ala || {};
     CARDS.alr = Object.assign({}, a, { k: 'm', ty: 'ED', n: 'Alatreon', r: 'disaster', cost: 10, atk: RAID.phases[0].strikeDmg, hp: RAID.hp, el: [], token: 1, raidBoss: 1,
-      d: 'Raid Boss · จ้าวแห่งธาตุ · HP 99,999 (ตายไม่ได้ — คะแนน = ดาเมจที่ทำได้) · ตีด้วยยูนิตหรือใช้ไอเทมใส่ได้ · ยูนิตธาตุแพ้ทางตีแรง ×1.5 และเติม Topple Gauge · Flash Bomb ทำให้พลาดโจมตีปกติ 1 เทิร์น (ท่า Escaton Judgment หยุดไม่ได้ ต้องเบรกด้วยเกจ)' });
+      d: 'Raid Boss · จ้าวแห่งธาตุ · HP 99,999 (ตายไม่ได้ — คะแนน = ดาเมจที่ทำได้) · ตีด้วยยูนิตหรือใช้ไอเทมใส่ได้ · ยูนิตธาตุแพ้ทางตีแรง ×1.5 และเติม Topple Gauge · ไม่ติดสตั้น/สถานะหยุดเทิร์นทุกชนิด (ท่า Escaton Judgment หยุดไม่ได้ ต้องเบรกด้วยเกจ)' });
     delete CARDS.alr.alaElements;
   }
   if (document.getElementById('mx-alr-css')) return;
@@ -828,6 +828,21 @@ function raidMakeCard() {
   if (css) { const st = document.createElement('style'); st.id = 'mx-alr-css'; st.textContent = css; document.head.appendChild(st); }
   else CARDS.alr.art = 0;                                      // ไม่พบภาพ → ใช้การ์ดแบบข้อความแทน
 }
+/* บอสเรด: ภูมิคุ้มกันสตั้นและสถานะหยุดเทิร์นทุกชนิด (stun / skip / แช่แข็งยูนิต / อัมพาต / หลับ)
+   ล็อกที่ตัวยูนิตเลย → ไม่ว่าสกิล/ไอเทมใดพยายามใส่สถานะ ค่าจะไม่ถูกเก็บ */
+const RAID_NOSTOP = ['ice', 'para', 'sl'];
+function raidGuardBoss(B) {
+  if (!B || B.__raidGuard) return;
+  B.__raidGuard = 1;
+  ['stun', 'skip', 'vfz'].forEach(k => {
+    try { Object.defineProperty(B, k, { get: () => 0, set: () => {}, enumerable: true, configurable: true }); } catch (e) {}
+  });
+  const mk = o => new Proxy(o, { set(t, k, v) { if (RAID_NOSTOP.indexOf(k) >= 0) return true; t[k] = v; return true; } });
+  let raw = (B.st && typeof B.st === 'object') ? B.st : {};
+  RAID_NOSTOP.forEach(k => { delete raw[k]; });
+  let prox = mk(raw);
+  try { Object.defineProperty(B, 'st', { get: () => prox, set: v => { raw = (v && typeof v === 'object') ? v : {}; RAID_NOSTOP.forEach(k => { delete raw[k]; }); prox = mk(raw); }, enumerable: true, configurable: true }); } catch (e) {}
+}
 function raidBossUnit(g) { return g && g.p && g.p[1].b.find(u => u && u.__raidBoss) || null; }
 function raidScore(g) {                                       // คะแนน = HP ที่บอสเสียไปทั้งหมด (+ดาเมจตรงเข้าตัวผู้เล่นศัตรูจากท่าพิเศษ)
   const B = raidBossUnit(g), bl = B ? Math.max(0, RAID.hp - Math.max(1, B.hp)) : (g.raid ? g.raid.total : 0);
@@ -837,7 +852,7 @@ function raidSetup(g) {
   const E = g.p[1];
   raidMakeCard();
   E.hp = RAID.hp; E.deck = []; E.hand = [];                  // ผู้เล่นศัตรูไม่มีการ์ดบนมือ/เด็ค
-  const B = window.mkUnit('alr', 1); B.hp = B.mh = RAID.hp; B.atk = RAID.phases[0].strikeDmg; B.__raidBoss = 1;
+  const B = window.mkUnit('alr', 1); B.hp = B.mh = RAID.hp; B.atk = RAID.phases[0].strikeDmg; B.__raidBoss = 1; raidGuardBoss(B);
   E.b = [null, null, B, null, null];                         // บอสยืนกลางสนาม
   g.raid = { total: 0, gauge: 0, phase: 0, down: false, topples: 0, blights: 0, completed: false, phaseDmg: [0, 0, 0] };
   clearQuestBanner();
@@ -897,10 +912,7 @@ function raidCleanse(u, why) {
 }
 async function raidStrikes(g, P) {
   const B = raidBossUnit(g), bs = B ? window.slotOf(B) : 2;
-  if (B && (B.stun || B.skip)) {                              // Flash Bomb: บอสพลาดโจมตีปกติเทิร์นนี้
-    try { window.log('💫 Alatreon ติดสตั้น — พลาดโจมตีปกติเทิร์นนี้'); window.fl(1, bs, '💫 พลาดโจมตี', 'y pop'); } catch (e) {}
-    window.render(); await rwait(900); return;
-  }
+  if (B) raidGuardBoss(B);                                    // บอสไม่ติดสตั้น/สถานะหยุดเทิร์น — โจมตีทุกเทิร์นเสมอ
   for (let i = 0; i < P.strikes && !g.over; i++) {
     const us = window.units(0);
     if (!us.length) {
@@ -919,17 +931,21 @@ async function raidStrikes(g, P) {
 }
 async function raidEscaton(g, ph) {
   const R = g.raid, P = RAID.phases[ph], broke = R.gauge >= P.topple, k = broke ? RAID.breakMul : 1;
-  const fx = document.createElement('div'); fx.id = 'mx-escaton'; fx.className = broke ? 'broke' : '';
-  fx.innerHTML = `<b>ESCATON JUDGMENT</b><span>${broke ? '💥 BREAK! เบรกท่าสำเร็จ — ดาเมจลด 80%' : 'ท่าไม้ตายของ Alatreon!'}</span>`;
-  document.body.appendChild(fx); document.body.classList.add('mx-shake');
-  try { window.log('Alatreon ร่าย Escaton Judgment' + (broke ? ' — ถูกเบรก!' : '')); } catch (e) {}
-  await rwait(1300); document.body.classList.remove('mx-shake');
-  if (broke) { R.down = true; R.topples++; }
   const du = Math.round(P.escUnit * k), dh = Math.round(P.escHero * k);
-  window.units(0).slice().forEach(u => { if (window.alive(u)) { raidBoom(u); window.dmgUnit(u, du, null, false); } });
-  window.dmgPlayer(0, dh);
-  window.render(); await rwait(900);
-  fx.classList.add('out'); setTimeout(() => fx.remove(), 600);
+  const B = raidBossUnit(g);
+  raidBanner('⚠ ESCATON JUDGMENT', broke ? '💥 BREAK! เบรกท่าสำเร็จ — ดาเมจลด 80%' : 'ท่าไม้ตายของ Alatreon!');
+  try { window.log('Alatreon ร่าย Escaton Judgment' + (broke ? ' — ถูกเบรก!' : '')); } catch (e) {}
+  const apply = () => { if (broke) { R.down = true; R.topples++; } window.dmgPlayer(0, dh); };
+  if (B && typeof window.alaBurst === 'function') {
+    /* เอฟเฟค + เสียงชุดเดียวกับพาสซีฟระเบิดครบ 5 ธาตุของ Alatreon (alaBurst ใน game.js) */
+    window.alaBurst(B, null, du, { src: null, label: '🌈 ESCATON JUDGMENT!', endMs: 4200, after: apply });
+    await rwait(150);
+  } else {                                                    // สำรอง: ถ้าไม่พบ alaBurst ใช้แบบเดิม
+    document.body.classList.add('mx-shake'); await rwait(1300); document.body.classList.remove('mx-shake');
+    window.units(0).slice().forEach(u => { if (window.alive(u)) { raidBoom(u); window.dmgUnit(u, du, null, false); } });
+    apply();
+  }
+  window.render();
   while (typeof TGX_LOCK !== 'undefined' && TGX_LOCK > 0 && !g.over) await rwait(100);
 }
 async function raidBossTurn(g) {                            // แทน aiTurn ของเกมเมื่ออยู่ในโหมดเรด
