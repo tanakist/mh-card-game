@@ -935,7 +935,9 @@ async function raidFinish(res, g) {                         // สรุปผ�
   clearQuestBanner();
   const hud = document.getElementById('mx-raidhud'); if (hud) hud.style.display = 'none';
   const R = g.raid; if (!R) return;
-  const r = S.raid, sc = Math.round(R.total), reached = R.completed ? RAID.turns : Math.min(RAID.turns, g.p[0].tn);
+  const r = S.raid, hpLost = Math.max(0, RAID.hp - Math.max(1, g.p[1].hp));
+  if (hpLost > R.total) { const ex = hpLost - R.total; R.total = hpLost; R.phaseDmg[raidPhase(g.p[0].tn)] += ex; }   // นับดาเมจที่ไม่ได้มาจากการโจมตีปกติ (พาสซีฟ/ท่าพิเศษของยูนิต) ด้วย
+  const sc = Math.round(R.total), reached = R.completed ? RAID.turns : Math.min(RAID.turns, g.p[0].tn);
   const rec = sc > (r.best || 0);
   r.runs++; r.last = sc;
   if (rec) { r.best = sc; r.bestTurns = reached; }
