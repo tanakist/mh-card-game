@@ -704,7 +704,7 @@ function showQuestReward(res, g) {
 
 /* =====================================================================
    ELDER DRAGON RAID — เรดบอส Alatreon จ้าวแห่งธาตุ (12 เทิร์น · 3 เฟสธาตุ · วัดดาเมจรวม)
-   ศัตรู = ตัวบอสเอง (ไม่มียูนิต) → ยูนิตฝั่งเราโจมตีตรงที่บอส ดาเมจที่ลดจาก HP 99,999 = คะแนน
+   บอสเป็นการ์ดยูนิตกลางสนามฝั่งศัตรู (HP 99,999 ตายไม่ได้) → ดาเมจที่ลดจาก HP บอส = คะแนน
    ===================================================================== */
 const RAID = {
   boss: 'ala', hp: 99999, turns: 12,
@@ -789,6 +789,7 @@ function raidHTML() {
     <section class="mx-panel"><h3>📜 กติกาการล่า</h3>
       <div class="mx-rphases">${RAID.phases.map((p, i) => `<div class="mx-rph"><b>${p.icon} เทิร์น ${p.turns}</b><span>${p.name}${p.enraged ? ' · บอสโจมตีแรงขึ้น' : ''}</span><em>แพ้ทาง ${p.weakTxt}</em><small>⚠ Escaton Judgment เทิร์น ${(i + 1) * 4} · เกจเบรก ${fmt(p.topple)}</small></div>`).join('')}</div>
       <ul class="mx-ul">
+        <li>Alatreon ยืนเป็นการ์ดกลางสนามฝั่งศัตรู — แตะยูนิตของคุณแล้วแตะการ์ดบอสเพื่อโจมตี ใช้ไอเทมใส่ได้ (<b>Flash Bomb</b> ทำให้บอสพลาดโจมตีปกติ 1 เทิร์น) · ดาเมจที่ทำได้ = คะแนน</li>
         <li>ทุกเทิร์นหลังคุณจบเทิร์น Alatreon จะโจมตียูนิตฝั่งคุณ (เฟสละ 2-3 ครั้ง) ถ้าไม่มียูนิตจะโจมตีตัวคุณโดยตรง</li>
         <li>การโจมตีมีโอกาสทำให้ยูนิตติด <b>Dragonblight</b> — ATK ลด 25% นาน 2 เทิร์น <b>ฮีลยูนิตเพื่อล้างสถานะ</b></li>
         <li>ยูนิตธาตุแพ้ทางของเฟสนั้นตีบอสแรงขึ้น ×1.5 และดาเมจนั้นสะสมใน <b>Topple Gauge</b></li>
@@ -807,9 +808,37 @@ function startRaid() {
 }
 
 /* ---- ฉากต่อสู้ ---- */
+/* บอสเป็น "ยูนิต" จริงกลางสนามฝั่งศัตรู (ช่อง 3 จาก 5) → ตีด้วยยูนิต/ใช้ Flash Bomb/ระเบิดใส่ได้เหมือนยูนิตทั่วไป
+   ใช้คีย์การ์ด 'alr' (สำเนา Alatreon ที่ไม่มีพาสซีฟต้านธาตุของการ์ดจริง) เพื่อให้จุดอ่อนของเรดทำงานตามกติกาเรด */
+function raidMakeCard() {
+  if (!CARDS.alr) {
+    const a = CARDS.ala || {};
+    CARDS.alr = Object.assign({}, a, { k: 'm', ty: 'ED', n: 'Alatreon', r: 'disaster', cost: 10, atk: RAID.phases[0].strikeDmg, hp: RAID.hp, el: [], token: 1, raidBoss: 1,
+      d: 'Raid Boss · จ้าวแห่งธาตุ · HP 99,999 (ตายไม่ได้ — คะแนน = ดาเมจที่ทำได้) · ตีด้วยยูนิตหรือใช้ไอเทมใส่ได้ · ยูนิตธาตุแพ้ทางตีแรง ×1.5 และเติม Topple Gauge · Flash Bomb ทำให้พลาดโจมตีปกติ 1 เทิร์น (ท่า Escaton Judgment หยุดไม่ได้ ต้องเบรกด้วยเกจ)' });
+    delete CARDS.alr.alaElements;
+  }
+  if (document.getElementById('mx-alr-css')) return;
+  let css = '';                                                // คัดลอกสไตล์ภาพการ์ด art-ala → art-alr
+  const hit = /\.art-ala(?![\w-])/, all = /\.art-ala(?![\w-])/g;
+  const walk = rules => { let o = ''; for (const r of rules) {
+    if (r.selectorText) { if (hit.test(r.selectorText)) o += r.cssText.replace(all, '.art-alr'); }
+    else if (r.cssRules && r.cssRules.length && r.conditionText !== undefined && r.media) { const inner = walk(r.cssRules); if (inner) o += '@media ' + r.conditionText + '{' + inner + '}'; }
+  } return o; };
+  Array.from(document.styleSheets).forEach(sh => { try { css += walk(sh.cssRules); } catch (e) {} });
+  if (css) { const st = document.createElement('style'); st.id = 'mx-alr-css'; st.textContent = css; document.head.appendChild(st); }
+  else CARDS.alr.art = 0;                                      // ไม่พบภาพ → ใช้การ์ดแบบข้อความแทน
+}
+function raidBossUnit(g) { return g && g.p && g.p[1].b.find(u => u && u.__raidBoss) || null; }
+function raidScore(g) {                                       // คะแนน = HP ที่บอสเสียไปทั้งหมด (+ดาเมจตรงเข้าตัวผู้เล่นศัตรูจากท่าพิเศษ)
+  const B = raidBossUnit(g), bl = B ? Math.max(0, RAID.hp - Math.max(1, B.hp)) : (g.raid ? g.raid.total : 0);
+  return bl + Math.max(0, RAID.hp - Math.max(1, g.p[1].hp));
+}
 function raidSetup(g) {
   const E = g.p[1];
-  E.hp = RAID.hp; E.deck = []; E.hand = [];                  // ศัตรู = บอส ไม่มีการ์ดบนมือ/เด็ค
+  raidMakeCard();
+  E.hp = RAID.hp; E.deck = []; E.hand = [];                  // ผู้เล่นศัตรูไม่มีการ์ดบนมือ/เด็ค
+  const B = window.mkUnit('alr', 1); B.hp = B.mh = RAID.hp; B.atk = RAID.phases[0].strikeDmg; B.__raidBoss = 1;
+  E.b = [null, null, B, null, null];                         // บอสยืนกลางสนาม
   g.raid = { total: 0, gauge: 0, phase: 0, down: false, topples: 0, blights: 0, completed: false, phaseDmg: [0, 0, 0] };
   clearQuestBanner();
   try { if (typeof window.log === 'function') window.log('🐉 เรดบอส Alatreon — เอาชีวิตรอด 12 เทิร์น!'); } catch (e) {}
@@ -821,11 +850,12 @@ function raidBanner(title, sub) {
   el.innerHTML = `<b>${title}</b><span>${sub}</span>`;
   el.onclick = () => el.remove();
   document.body.appendChild(el);
-  setTimeout(() => { if (el.parentNode) { el.classList.add('out'); setTimeout(() => el.remove(), 600); } }, 4200);
+  setTimeout(() => { if (el.parentNode) { el.classList.add('out'); setTimeout(() => el.remove(), 600); } }, 3200);
 }
 function raidTurnStart(g, first) {                          // เรียกตอนเริ่มเทิร์นผู้เล่นทุกครั้ง
   const R = g.raid, T = g.p[0].tn, ph = raidPhase(T), P = RAID.phases[ph];
   if (ph !== R.phase) { R.phase = ph; R.gauge = 0; }         // เปลี่ยนเฟส → เกจเบรกรีเซ็ต
+  { const B = raidBossUnit(g); if (B) B.atk = P.strikeDmg; }
   if (T % 4 === 0) raidBanner('⚠ Escaton Judgment!', 'บอสจะร่ายท่าไม้ตายหลังจบเทิร์นนี้ — ดันเกจ Topple ให้เต็มเพื่อเบรก!');
   else if (first || (T - 1) % 4 === 0) raidBanner(`${P.icon} เฟส ${ph + 1}: ${P.name}`, `จุดอ่อน: ${P.weakTxt}${P.enraged ? ' · บอสโจมตีแรงขึ้น!' : ''}`);
 }
@@ -833,15 +863,19 @@ function raidWeak(u, ph) {
   const c = u && CARDS[u.key]; if (!c) return false;
   return elsOf(c).some(e => RAID.phases[ph].weak.indexOf(e) >= 0);
 }
-function raidAfterHit(g, u, dealt) {                        // หลัง attackPlayer สำเร็จ: คิดจุดอ่อน/ล้ม/เกจ/คะแนน
-  const R = g.raid, E = g.p[1]; if (!R || dealt <= 0) return;
-  const ph = raidPhase(g.p[0].tn), P = RAID.phases[ph], weak = raidWeak(u, ph);
-  const extra = Math.round(dealt * (weak ? RAID.weakMul : 1) * (R.down ? RAID.downMul : 1)) - dealt;
-  if (extra > 0) { E.hp -= extra; try { window.fl(1, -1, (R.down ? '💥' : '') + (weak ? 'WEAK ' : '') + '+' + extra, 'y pop'); } catch (e) {} }
-  if (E.hp < 1) E.hp = 1;
-  const total = dealt + Math.max(0, extra);
-  R.total += total; R.phaseDmg[ph] += total;
-  if (weak) R.gauge = Math.min(P.topple, R.gauge + Math.round(dealt * RAID.weakMul));
+function raidBossHit(g, t, d, src, raw, fn, self) {         // ดาเมจที่เข้าตัวบอส: จุดอ่อน ×1.5 · บอสล้ม ×1.5 · เติม Topple Gauge · นับคะแนน
+  const R = g.raid, ph = raidPhase(g.p[0].tn), P = RAID.phases[ph];
+  const at = src || g._raidAtk, weak = !!(at && at.o === 0 && g.cur === 0 && raidWeak(at, ph));
+  const mul = (weak ? RAID.weakMul : 1) * (R.down ? RAID.downMul : 1);
+  let dd = Math.max(1, Math.round(d * mul)); dd = Math.min(dd, Math.max(0, t.hp - 1));
+  if (dd <= 0) return;
+  const hp0 = t.hp, r = fn.call(self, t, dd, src, raw);
+  if (t.hp < 1) t.hp = 1;                                      // บอสตายไม่ได้
+  const dealt = Math.max(0, hp0 - t.hp);
+  R.total += dealt; R.phaseDmg[ph] += dealt;
+  if (weak) R.gauge = Math.min(P.topple, R.gauge + dealt);
+  if (mul !== 1 && dealt > 0) { try { window.fl(1, window.slotOf(t), (R.down ? '💥' : '') + (weak ? 'WEAK ' : '') + '×' + mul.toFixed(mul % 1 ? 2 : 0), 'y pop'); } catch (e) {} }
+  return r;
 }
 function raidBoom(t) {
   try {
@@ -862,14 +896,20 @@ function raidCleanse(u, why) {
   try { window.fl(u.o, window.slotOf(u), why || 'ล้าง Dragonblight', 'g pop'); } catch (e) {}
 }
 async function raidStrikes(g, P) {
+  const B = raidBossUnit(g), bs = B ? window.slotOf(B) : 2;
+  if (B && (B.stun || B.skip)) {                              // Flash Bomb: บอสพลาดโจมตีปกติเทิร์นนี้
+    try { window.log('💫 Alatreon ติดสตั้น — พลาดโจมตีปกติเทิร์นนี้'); window.fl(1, bs, '💫 พลาดโจมตี', 'y pop'); } catch (e) {}
+    window.render(); await rwait(900); return;
+  }
   for (let i = 0; i < P.strikes && !g.over; i++) {
     const us = window.units(0);
     if (!us.length) {
+      try { window.fxq.push({ t: 'b', o: 1, s: bs, dx: 0 }); } catch (e) {}
       try { window.log('Alatreon โจมตีผู้เล่นโดยตรง (' + P.strikeDmg + ')'); } catch (e) {}
       window.dmgPlayer(0, P.strikeDmg);
     } else {
       const t = us[Math.floor(Math.random() * us.length)];
-      try { window.log('Alatreon โจมตี ' + CARDS[t.key].n); } catch (e) {}
+      try { window.log('Alatreon โจมตี ' + CARDS[t.key].n); window.fxq.push({ t: 'b', o: 1, s: bs, dx: window.slotOf(t) - bs }); } catch (e) {}
       raidBoom(t); window.dmgUnit(t, P.strikeDmg, null, false);
       if (window.alive(t) && Math.random() < P.blight) raidBlight(g, t);
     }
@@ -911,15 +951,20 @@ async function raidBossTurn(g) {                            // แทน aiTurn 
   window.endStun(1); window.beginTurn(0); busy = false;
   raidTurnStart(g, false); window.render();
 }
-function raidHud(g) {
+function raidHud(g) {                                       // HUD อยู่ในลำดับหน้าจอ (ไม่ลอยทับ UI) แทนแถบ "ศัตรู" เดิม
+  const on = !!(g && g.raid && g._mxRaid && g.p && !g.over);
+  document.documentElement.classList.toggle('mx-raidmode', on);
   let el = document.getElementById('mx-raidhud');
-  if (!(g && g.raid && g._mxRaid && g.p && !g.over)) { if (el) el.style.display = 'none'; return; }
-  if (!el) { el = document.createElement('div'); el.id = 'mx-raidhud'; document.body.appendChild(el); }
+  if (!on) { if (el) el.style.display = 'none'; return; }
+  const eb = document.getElementById('eb');
+  if (!el) { el = document.createElement('div'); el.id = 'mx-raidhud'; }
+  if (eb && eb.parentNode && el.nextSibling !== eb) eb.parentNode.insertBefore(el, eb);
+  else if (!el.parentNode) document.body.appendChild(el);
   const R = g.raid, T = Math.min(RAID.turns, g.p[0].tn), ph = raidPhase(T), P = RAID.phases[ph];
   const left = RAID.turns - T, esc = T % 4 === 0;
-  const html = `<div class="rh-top"><b>🐉 ALATREON</b><span class="rh-ph">${P.icon} ${P.name}</span><span class="rh-turn">เทิร์น ${T}/${RAID.turns}</span></div>
-    <div class="rh-mid"><div class="rh-gauge ${R.gauge >= P.topple ? 'full' : ''}"><i style="width:${Math.min(100, R.gauge / P.topple * 100)}%"></i><em>Topple ${fmt(R.gauge)}/${fmt(P.topple)} · แพ้ทาง ${P.weakTxt}</em></div><div class="rh-dmg">💥 ${fmt(R.total)}</div></div>
-    <div class="rh-bot ${esc ? 'warn' : ''}">${R.down ? '💥 บอสล้ม! รับดาเมจ ×1.5 · ' : ''}${esc ? '⚠ Escaton Judgment หลังจบเทิร์นนี้' : `Escaton ในอีก ${(4 - T % 4) % 4 || 4} เทิร์น`} · HP บอส ${fmt(Math.max(0, g.p[1].hp))} · เหลือ ${left} เทิร์น</div>`;
+  const html = `<div class="rh-top"><span class="rh-ph">${P.icon} ${P.name}</span><span class="rh-turn">เทิร์น ${T}/${RAID.turns}</span><span class="rh-dmg">💥 ${fmt(raidScore(g))}</span></div>
+    <div class="rh-gauge ${R.gauge >= P.topple ? 'full' : ''}"><i style="width:${Math.min(100, R.gauge / P.topple * 100)}%"></i><em>Topple ${fmt(R.gauge)}/${fmt(P.topple)} · แพ้ทาง ${P.weakTxt}</em></div>
+    <div class="rh-bot ${esc ? 'warn' : ''}">${R.down ? '💥 บอสล้ม! รับดาเมจ ×1.5 · ' : ''}${esc ? '⚠ Escaton Judgment หลังจบเทิร์นนี้' : `Escaton ในอีก ${(4 - T % 4) % 4 || 4} เทิร์น`} · เหลือ ${left} เทิร์น</div>`;
   if (el._h !== html) { el.innerHTML = html; el._h = html; }
   el.style.display = 'block';
 }
@@ -935,8 +980,8 @@ async function raidFinish(res, g) {                         // สรุปผ�
   clearQuestBanner();
   const hud = document.getElementById('mx-raidhud'); if (hud) hud.style.display = 'none';
   const R = g.raid; if (!R) return;
-  const r = S.raid, hpLost = Math.max(0, RAID.hp - Math.max(1, g.p[1].hp));
-  if (hpLost > R.total) { const ex = hpLost - R.total; R.total = hpLost; R.phaseDmg[raidPhase(g.p[0].tn)] += ex; }   // นับดาเมจที่ไม่ได้มาจากการโจมตีปกติ (พาสซีฟ/ท่าพิเศษของยูนิต) ด้วย
+  const r = S.raid;
+  { const tot = raidScore(g), sum = R.phaseDmg[0] + R.phaseDmg[1] + R.phaseDmg[2]; if (tot > sum) R.phaseDmg[raidPhase(g.p[0].tn)] += tot - sum; R.total = tot; }
   const sc = Math.round(R.total), reached = R.completed ? RAID.turns : Math.min(RAID.turns, g.p[0].tn);
   const rec = sc > (r.best || 0);
   r.runs++; r.last = sc;
@@ -2035,18 +2080,19 @@ const CSS = `
 .mx-lbrow .rk{width:26px;text-align:center;font-style:normal;font-weight:800;color:#f0cf72}
 .mx-lbrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mx-lbrow b{color:#ffd36a}
 .mx-lbav{width:26px;height:26px;border-radius:50%;object-fit:contain;background:#000;border:1px solid #7a6226}
-#mx-raidhud{position:fixed;left:6px;right:6px;top:calc(34px + env(safe-area-inset-top,0px));z-index:55;display:none;pointer-events:none;padding:5px 8px 6px;border-radius:10px;border:1px solid #d0452f;background:linear-gradient(#2a0f0af0,#120806f0);box-shadow:0 4px 14px #000a;font-size:11.5px;line-height:1.3}
+#mx-raidhud{position:relative;margin:22px 6px 4px;z-index:5;display:none;padding:4px 8px 5px;border-radius:10px;border:1px solid #d0452f;background:linear-gradient(#2a0f0af0,#120806f0);box-shadow:0 2px 8px #000a;font-size:11.5px;line-height:1.3}
+html.mx-raidmode #eb{display:none!important}
 #mx-raidhud .rh-top{display:flex;gap:8px;align-items:center;justify-content:space-between}#mx-raidhud .rh-top b{color:#ff9d84}
 #mx-raidhud .rh-turn{font-weight:800;color:#ffd36a}#mx-raidhud .rh-ph{color:#8fd0ff;font-weight:700}
 #mx-raidhud .rh-mid{display:flex;gap:8px;align-items:center;margin:3px 0}
-#mx-raidhud .rh-gauge{position:relative;flex:1;height:15px;border-radius:8px;background:#000a;border:1px solid #7a6226;overflow:hidden}
+#mx-raidhud .rh-gauge{position:relative;margin:3px 0;height:15px;border-radius:8px;background:#000a;border:1px solid #7a6226;overflow:hidden}
 #mx-raidhud .rh-gauge i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#3d8fd0,#8fd0ff);transition:width .4s}
 #mx-raidhud .rh-gauge.full i{background:linear-gradient(90deg,#f0b24a,#fff1b0);animation:rhfull .6s ease-in-out infinite alternate}
 #mx-raidhud .rh-gauge em{position:absolute;inset:0;text-align:center;font-style:normal;font-size:10px;line-height:15px;color:#fff;text-shadow:0 1px 2px #000}
 #mx-raidhud .rh-dmg{font-weight:900;color:#ffd36a;font-size:13px;white-space:nowrap}
 #mx-raidhud .rh-bot{font-size:10.5px;opacity:.85}#mx-raidhud .rh-bot.warn{color:#ff9d84;opacity:1;font-weight:700}
 @keyframes rhfull{to{filter:brightness(1.5)}}
-#mx-raidbn{position:fixed;left:10px;right:10px;top:calc(104px + env(safe-area-inset-top,0px));z-index:76;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid #d0452f;background:linear-gradient(#34100af2,#150806f2);color:#f4ecd0;box-shadow:0 6px 22px #000c;animation:qbin .5s cubic-bezier(.2,.9,.2,1) both}
+#mx-raidbn{pointer-events:none;position:fixed;left:10px;right:10px;top:calc(104px + env(safe-area-inset-top,0px));z-index:76;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid #d0452f;background:linear-gradient(#34100af2,#150806f2);color:#f4ecd0;box-shadow:0 6px 22px #000c;animation:qbin .5s cubic-bezier(.2,.9,.2,1) both}
 #mx-raidbn b{color:#ffb39e;font-size:15px}#mx-raidbn span{font-size:12.5px}#mx-raidbn.out{animation:qbout .6s ease-in both}
 #mx-escaton{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;pointer-events:none;background:radial-gradient(circle,#ff3b2faa 0,#2a0000dd 70%);animation:esin .35s ease-out both}
 #mx-escaton.broke{background:radial-gradient(circle,#8fd0ffaa 0,#06122add 70%)}
@@ -2371,16 +2417,34 @@ function hookBattle() {
       const w = function () { const g = curG(); if (g && g._mxRaid && g.raid && !g.over) return raidBossTurn(g); return _aiT.apply(this, arguments); };
       w.__mhRaid = 1; window.aiTurn = w;
     }
-    const _apl = window.attackPlayer;
+    const _apl = window.attackPlayer;                        // เรด: การโจมตี "ผู้เล่นศัตรู" ถูกเปลี่ยนไปตีการ์ดบอสกลางสนามแทน
     if (typeof _apl === 'function' && !_apl.__mhRaid) {
       const w = function (u) {
-        const g = curG();
-        if (!(g && g._mxRaid && g.raid && !g.over)) return _apl.apply(this, arguments);
-        const E = g.p[1], hp0 = E.hp, r = _apl.apply(this, arguments);
-        try { raidAfterHit(g, u, hp0 - E.hp); } catch (e) { console.warn('[MHUI] raid hit', e); }
-        return r;
+        const g = curG(), B = g && g._mxRaid && g.raid && !g.over && u && u.o === 0 ? raidBossUnit(g) : null;
+        if (!B) return _apl.apply(this, arguments);
+        if (g.noAtk) { try { window.log('🚫 เทิร์นแรกสุดห้ามโจมตี'); } catch (e) {} return false; }
+        window.attackUnit(u, B); return !!u.at;
       };
       w.__mhRaid = 1; window.attackPlayer = w;
+    }
+    const _hu = window.hitUnit;                              // จำว่าใครกำลังโจมตี (ใช้ตัดสินธาตุแพ้ทางเมื่อดาเมจไม่ส่ง src มา)
+    if (typeof _hu === 'function' && !_hu.__mhRaid) {
+      const w = function (a) {
+        const g = curG(); if (!(g && g._mxRaid)) return _hu.apply(this, arguments);
+        const prev = g._raidAtk; g._raidAtk = a;
+        try { return _hu.apply(this, arguments); } finally { g._raidAtk = prev; }
+      };
+      w.__mhRaid = 1; window.hitUnit = w;
+    }
+    const _du = window.dmgUnit;
+    if (typeof _du === 'function' && !_du.__mhRaid) {
+      const w = function (t, d, src, raw) {
+        const g = curG();
+        if (!(g && g._mxRaid && g.raid && !g.over && t && t.__raidBoss)) return _du.apply(this, arguments);
+        try { return raidBossHit(g, t, d, src, raw, _du, this); }
+        catch (e) { console.warn('[MHUI] raid boss hit', e); return _du.apply(this, arguments); }
+      };
+      w.__mhRaid = 1; window.dmgUnit = w;
     }
     const _he = window.applyHealEffect;
     if (typeof _he === 'function' && !_he.__mhRaid) {
