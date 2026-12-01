@@ -338,7 +338,7 @@ let S = null;
 function defaultState() {
   const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
   return { v: 1, name: CONFIG.start.name, avatar: 1, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
-           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} }, raid: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} } };
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} }, raid: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} }, cnd: { cleared: {}, claimed: {}, best: {}, wins: {}, runs: {} } };
 }
 function load() {
   let s = null;
@@ -363,6 +363,8 @@ function normalizeS() {
   S.raid = (S.raid && typeof S.raid === 'object') ? S.raid : {};   // สถิติเรดบอส Alatreon (คะแนนสูงสุด/รางวัลที่รับแล้ว)
   ['best', 'bestTurns', 'runs', 'last', 'sub'].forEach(k => { S.raid[k] = Math.max(0, Math.floor(+S.raid[k] || 0)); });
   if (!S.raid.claimed || typeof S.raid.claimed !== 'object') S.raid.claimed = {};
+  S.cnd = (S.cnd && typeof S.cnd === 'object') ? S.cnd : {};     // โหมดท้าทายเงื่อนไขพิเศษ: ผ่านแล้ว/รับรางวัลแล้ว/สถิติดีที่สุด/จำนวนครั้ง
+  ['cleared', 'claimed', 'best', 'wins', 'runs'].forEach(k => { if (!S.cnd[k] || typeof S.cnd[k] !== 'object') S.cnd[k] = {}; });
   if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   ensureDaily();
@@ -504,10 +506,10 @@ function abFieldScore(k, mode) {
   if (/ATK \+/.test(d)) sc += mode === 'aggro' ? 8 : 3;
   return Math.max(1, sc);
 }
-function autoBuild(mode) {
+function autoBuild(mode, only) {
   const d = CONFIG.deck, size = d.size;
   const target = { m: Math.round(size * .65), i: Math.round(size * .25) }; target.f = size - target.m - target.i;
-  const owned = ALL_KEYS.filter(k => S.owned[k]);
+  const owned = ALL_KEYS.filter(k => S.owned[k] && (!only || only(k)));   // only = ตัวกรองเงื่อนไขโหมดท้าทาย
   const aggro = mode === 'aggro', decay = aggro ? .9 : .78;      // decay = ลดคะแนนใบที่ซ้ำ (สมดุลชอบความหลากหลาย เพราะคอมโบนับชนิดไม่ซ้ำ)
   S.deck = [];
   const cntOf = k => S.deck.filter(x => x === k).length, kindN = kind => S.deck.filter(x => CARDS[x].k === kind).length;
@@ -636,7 +638,7 @@ function startQuest(id) {
   const q = QUESTS.find(x => x.id === id); if (!q) return;
   if (!questUnlocked(id)) { toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); return; }
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
-  CHAL = null; QUEST = q; RAID_ON = false; closeModal(); API.hide();
+  CHAL = null; QUEST = q; RAID_ON = false; CND = null; closeModal(); API.hide();
   try { if (typeof window.startGame === 'function') window.startGame(); }
   catch (e) { console.error('[MHUI] startGame error', e); QUEST = null; API.show(); }
 }
@@ -700,6 +702,196 @@ function showQuestReward(res, g) {
   t.insertAdjacentElement('afterend', el);
   const bb = document.getElementById('mx-q-board');
   if (bb) bb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; API.show(); openModal(questBoardHTML()); };
+}
+
+/* =====================================================================
+   CHALLENGE MODE — โหมดท้าทายเงื่อนไขพิเศษ (กติกาเด็ค + กติกาในสนาม · เซฟในบัญชี)
+   ok(key)  = การ์ดใบนี้ผ่านเงื่อนไขหรือไม่ → ใช้ตรวจเด็คก่อนสู้ และบล็อกการลงการ์ดผิดกติการะหว่างดวล
+   manaCut  = Cost ที่ได้ต่อเทิร์นลดลง N (ทั้งสองฝ่าย) · atkMul = ตัวคูณ ATK ของทุกยูนิต (ทั้งสองฝ่าย)
+   first = รางวัลผ่านครั้งแรก (gems/tickets/gold/card) · win = รางวัลเมื่อเล่นซ้ำแล้วชนะ
+   ===================================================================== */
+const cndHas = (k, el) => elsOf(CARDS[k]).indexOf(el) >= 0;
+const cndUnit = k => CARDS[k] && CARDS[k].k === 'm';
+const CNDS = [
+  { id: 1, icon: '🚫', name: 'ไร้ภัยพิบัติ', en: 'No Disaster', ai: 'normal',
+    desc: 'ไม่พึ่งพลังหายนะ — จัดเด็คโดยไม่มีการ์ดระดับ Disaster เลยสักใบ',
+    rules: ['🚫 ห้ามมีการ์ดระดับ Disaster ในเด็ค'], ok: k => groupOf(CARDS[k]) !== 'disaster',
+    first: { gems: 300, tickets: 2 }, win: { gold: 200, gems: 60 } },
+  { id: 7, icon: '🪖', name: 'กองทัพจิ๋ว', en: 'Small Fry', ai: 'normal',
+    desc: 'ไม่มียักษ์ใหญ่ในกองทัพ — ใช้ยูนิตตัวเล็กราคาเบาสู้ให้ได้',
+    rules: ['🪖 ยูนิตทุกใบในเด็คต้อง Cost ไม่เกิน 4'], ok: k => !cndUnit(k) || CARDS[k].cost <= 4,
+    first: { gems: 500, tickets: 3, card: 'bas' }, win: { gold: 300, gems: 80 } },
+  { id: 8, icon: '🏞', name: 'ไร้ถิ่นฐาน', en: 'No Fields', ai: 'normal',
+    desc: 'ไม่มีสนามเข้าข้าง — สู้โดยไม่พึ่งการ์ดสถานที่เลย',
+    rules: ['🏞 ห้ามมีการ์ดสถานที่ในเด็ค และห้ามใช้สถานที่ตลอดการดวล'], ok: k => CARDS[k].k !== 'f',
+    first: { gems: 500, tickets: 3, card: 'gam' }, win: { gold: 300, gems: 80 } },
+  { id: 4, icon: '🧰', name: 'มือเปล่านักล่า', en: 'No Items', ai: 'normal',
+    desc: 'สู้ด้วยฝีมือล้วน ๆ — ไม่มีไอเทมช่วยเลย',
+    rules: ['🧰 ห้ามมีไอเทมในเด็ค และห้ามใช้ไอเทมตลอดการดวล'], ok: k => CARDS[k].k !== 'i',
+    first: { gems: 600, tickets: 3 }, win: { gold: 350, gems: 90 } },
+  { id: 5, icon: '🪙', name: 'ขาดแคลนพลังงาน', en: 'Scarce Mana', ai: 'normal', manaCut: 1,
+    desc: 'พลังงานฝืดเคือง — ต้องวางแผนทุก Cost ให้คุ้มที่สุด',
+    rules: ['💎 Cost ที่ได้ทุกเทิร์นลดลง 1 (ทั้งสองฝ่าย)', '🪙 ยูนิตทุกใบในเด็คต้อง Cost ไม่เกิน 5'], ok: k => !cndUnit(k) || CARDS[k].cost <= 5,
+    first: { gems: 700, tickets: 4, card: 'tgx' }, win: { gold: 450, gems: 110 } },
+  { id: 6, icon: '⚡', name: 'คลั่งสงคราม', en: 'Battle Frenzy', ai: 'hard', atkMul: 1.5,
+    desc: 'สนามรบที่ทุกตัวคลั่ง — โจมตีแรงขึ้นทั้งสองฝ่าย จบเกมไวมาก',
+    rules: ['⚡ ATK ของทุกยูนิต ×1.5 (ทั้งสองฝ่าย)', '🛡 ห้ามมียูนิตระดับ Epic ขึ้นไปในเด็ค'], ok: k => !cndUnit(k) || RARITY.indexOf(CARDS[k].r) <= 1,
+    first: { gems: 1000, tickets: 6, card: 'ser' }, win: { gold: 600, gems: 150 } }
+];
+const cndOf = id => CNDS.find(c => c.id === id) || null;
+const cndCleared = id => !!(S.cnd && S.cnd.cleared && S.cnd.cleared[id]);
+const cndDone = () => CNDS.filter(c => cndCleared(c.id)).length;
+function cndDeckCheck(c, deck) {                              // คืนรายการการ์ดที่ผิดเงื่อนไข
+  const cnt = {}; deck.forEach(k => { if (CARDS[k] && !c.ok(k)) cnt[k] = (cnt[k] || 0) + 1; });
+  const bad = Object.keys(cnt).map(k => ({ key: k, n: cnt[k] }));
+  return { ok: !bad.length, bad, total: bad.reduce((a, b) => a + b.n, 0) };
+}
+const cndPool = c => ALL_KEYS.filter(k => S.owned[k] && c.ok(k)).reduce((a, k) => a + Math.min(S.owned[k], copyLimit(k)), 0);
+const cndBestTxt = id => { const b = S.cnd.best[id]; return b ? `⏱ เร็วสุด ${b.turns} เทิร์น · ❤ HP เหลือ ${b.hp}` : 'ยังไม่มีสถิติ'; };
+function cndBoardHTML() {
+  return `<div class="mx-mh"><h3>🎯 โหมดท้าทาย <small>Challenge</small></h3><button class="mx-x" data-act="close">✕</button></div>
+    <div class="mx-dim-t">ผ่านแล้ว <b>${cndDone()}/${CNDS.length}</b> เควสต์ · จัดเด็คให้ตรงเงื่อนไขพิเศษ แล้วเอาชนะ AI ให้ได้ · รางวัลครั้งแรกรับได้ครั้งเดียว</div>
+    <div class="mx-qlist">${CNDS.map(c => {
+      const cl = cndCleared(c.id), w = S.cnd.wins[c.id] || 0, r = S.cnd.runs[c.id] || 0;
+      return `<button class="mx-quest ${cl ? 'clear' : ''}" data-act="cndPick" data-id="${c.id}"><b>${c.icon}</b>
+        <span><strong>${esc(c.name)}</strong><small>${esc(c.en)} · AI ${AI_LV_NAME[c.ai]} · ชนะ ${w}/${r} ครั้ง</small><small>${c.rules.map(esc).join(' · ')}</small><small>${cndBestTxt(c.id)}</small></span>${cl ? '<i class="mx-clear">ผ่านแล้ว</i>' : ''}</button>`;
+    }).join('')}</div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="modeBack">‹ กลับ</button></div>`;
+}
+function cndDetailHTML(id) {
+  const c = cndOf(id); if (!c) return cndBoardHTML();
+  const chk = cndDeckCheck(c, S.deck), base = validateDeck(S.deck), cl = cndCleared(id), claimed = !!S.cnd.claimed[id], pool = cndPool(c), size = CONFIG.deck.size;
+  const st = chk.ok && base.ok ? '<span style="color:#8fe08f">✅ เด็คปัจจุบันตรงเงื่อนไข พร้อมสู้</span>'
+    : !chk.ok ? `<span style="color:#ff9a8a">⚠ เด็คปัจจุบันมี ${chk.total} ใบที่ผิดเงื่อนไข</span>` : '<span style="color:#ff9a8a">⚠ เด็คยังไม่ครบ/ไม่ถูกกฎ</span>';
+  return `<div class="mx-mh"><h3>${c.icon} ${esc(c.name)}${cl ? ' <i class="mx-clear in">ผ่านแล้ว</i>' : ''}</h3><button class="mx-x" data-act="close">✕</button></div>
+    <p class="mx-desc">${esc(c.desc)}</p>
+    <div class="mx-qfx"><b>📜 กติกาพิเศษ</b>${c.rules.map(r => `<p>${esc(r)}</p>`).join('')}<small>ตรวจเด็คก่อนเริ่ม · กติกาถูกบังคับใช้ตลอดการดวล · AI ระดับ ${AI_LV_NAME[c.ai]}</small></div>
+    <div class="mx-own">${st}<br>การ์ดในคลังที่ใช้ได้ตามเงื่อนไข <b>${pool}</b>/${size} ใบ<br>🏅 ${cndBestTxt(id)}</div>
+    <div class="mx-qrw"><b>🎁 รางวัลผ่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(c)}</div>
+      <small>เล่นซ้ำแล้วชนะ: 🪙${c.win.gold} 💎${c.win.gems} · แพ้/ยอมแพ้ไม่ได้รางวัล</small></div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="modeCnd">‹ กลับ</button>${pool >= size ? `<button class="mx-btn alt" data-act="cndAuto" data-id="${id}">🎲 Auto-Build ตามเงื่อนไข</button>` : ''}<button class="mx-btn" data-act="cndStart" data-id="${id}">⚔ เริ่มท้าทาย</button></div>`;
+}
+function cndMismatchHTML(c, chk, base) {
+  const list = chk.bad.slice(0, 6).map(b => `<li>${esc(CARDS[b.key].n)} ×${b.n}</li>`).join('') + (chk.bad.length > 6 ? `<li>…และอีก ${chk.bad.length - 6} ชนิด</li>` : '');
+  const errs = (!base.ok ? base.errs.slice(0, 3).map(e => `<li>${esc(e)}</li>`).join('') : '');
+  const pool = cndPool(c), size = CONFIG.deck.size;
+  return `<div class="mx-mh"><h3>⚠ เด็คไม่ตรงเงื่อนไข</h3><button class="mx-x" data-act="close">✕</button></div>
+    <p class="mx-desc"><b>${c.icon} ${esc(c.name)}</b><br>${c.rules.map(esc).join('<br>')}</p>
+    ${chk.ok ? '' : `<small class="mx-dim-t">การ์ดที่ผิดเงื่อนไขในเด็คตอนนี้:</small><ul class="mx-ul">${list}</ul>`}
+    ${errs ? `<small class="mx-dim-t">ปัญหาอื่นของเด็ค:</small><ul class="mx-ul">${errs}</ul>` : ''}
+    ${pool >= size ? `<small class="mx-dim-t">Auto-Build จะสร้างเด็คใหม่ ${size} ใบตามเงื่อนไข (เด็คเดิมถูกแทนที่)</small>` : `<small class="mx-dim-t">คลังมีการ์ดที่ใช้ได้ตามเงื่อนไขแค่ ${pool}/${size} ใบ — Auto-Build ยังจัดไม่ครบ ลองสุ่มกาชาเพิ่มหรือจัดเด็คเอง</small>`}
+    <div class="mx-row"><button class="mx-btn alt" data-act="cndPick" data-id="${c.id}">‹ กลับ</button><button class="mx-btn alt" data-act="nav" data-p="deck">🃏 ไปปรับเด็ค</button>${pool >= size ? `<button class="mx-btn" data-act="cndAuto" data-id="${c.id}" data-go="1">🎲 Auto-Build ตามเงื่อนไข</button>` : ''}</div>`;
+}
+function cndAutoBuild(id, go) {
+  const c = cndOf(id); if (!c) return;
+  const old = S.deck.slice(), r = autoBuild('balanced', c.ok);
+  const ok = validateDeck(S.deck).ok && cndDeckCheck(c, S.deck).ok;
+  if (!ok) S.deck = old;                                       // จัดไม่สำเร็จ → คืนเด็คเดิม ไม่ทำเด็คผู้เล่นพัง
+  save(); try { renderView(true); } catch (e) {}
+  toast(ok ? `จัดเด็คตามเงื่อนไข "${c.name}" แล้ว (${r.n}/${CONFIG.deck.size})` : `คลังการ์ดยังไม่พอสำหรับเงื่อนไขนี้ — คงเด็คเดิมไว้`);
+  if (ok && go) startCnd(id); else openModal(cndDetailHTML(id));
+}
+function startCnd(id) {
+  const c = cndOf(id); if (!c) return;
+  const base = validateDeck(S.deck), chk = cndDeckCheck(c, S.deck);
+  if (!base.ok || !chk.ok) { openModal(cndMismatchHTML(c, chk, base)); return; }   // ตรวจเด็คก่อนเริ่มสู้
+  CHAL = null; QUEST = null; RAID_ON = false; CND = c; closeModal(); API.hide();
+  try { if (typeof window.startGame === 'function') window.startGame(); }
+  catch (e) { console.error('[MHUI] startGame error', e); CND = null; API.show(); }
+}
+function cndSetup(g, c) {                                      // เรียกหลัง startGame: เริ่มเทิร์นแรกของผู้เล่นเกิดไปแล้ว จึงหัก Cost เทิร์นแรกที่นี่
+  if (c.manaCut && g.p[0]) g.p[0].cost = Math.max(1, g.p[0].cost - c.manaCut);
+  try { window.log(`🎯 โหมดท้าทาย: ${c.name} — ${c.rules.join(' · ')}`); } catch (e) {}
+  const old = document.getElementById('mx-qbanner'); if (old) old.remove();
+  const el = document.createElement('div'); el.id = 'mx-qbanner';
+  el.innerHTML = `<b>🎯 ${esc(c.name)} <small>${esc(c.en)}</small></b>${c.rules.map(r => `<span>${esc(r)}</span>`).join('')}<small>บังคับใช้ตลอดการดวล · ป้ายกติกาอยู่ด้านบนจอ</small><em>แตะเพื่อปิด</em>`;
+  el.onclick = () => el.remove();
+  document.body.appendChild(el);
+  setTimeout(() => { if (el.parentNode) { el.classList.add('out'); setTimeout(() => el.remove(), 600); } }, 6000);
+}
+function showCndReward(res, g) {
+  clearQuestBanner();
+  recordDailyBattle(res, g);
+  const c = cndOf(g._mxCnd); if (!c) return;
+  const r = { gold: 0, gems: 0, tickets: 0 }; let got = null, first = false, rec = false;
+  const turns = Math.max(1, g.p[0].tn || 1), hp = Math.max(0, Math.round(g.p[0].hp || 0));
+  if (res !== 'surrender') S.cnd.runs[c.id] = (S.cnd.runs[c.id] || 0) + 1;
+  if (res === 'win') {
+    S.cnd.wins[c.id] = (S.cnd.wins[c.id] || 0) + 1;
+    const b = S.cnd.best[c.id];
+    if (!b || turns < b.turns || (turns === b.turns && hp > b.hp)) { S.cnd.best[c.id] = { turns, hp, at: Date.now() }; rec = true; }
+    if (!S.cnd.claimed[c.id]) {                                // รางวัลครั้งแรก: ตั้งธงก่อนให้รางวัลเสมอ → รับซ้ำไม่ได้
+      first = true; S.cnd.claimed[c.id] = true; S.cnd.cleared[c.id] = Date.now();
+      r.gems += c.first.gems || 0; r.tickets += c.first.tickets || 0; r.gold += c.first.gold || 0;
+      if (c.first.card && CARDS[c.first.card]) got = grantCard(c.first.card);
+    } else {
+      r.gold += c.win.gold; r.gems += c.win.gems;
+      if (!S.cnd.cleared[c.id]) S.cnd.cleared[c.id] = Date.now();
+    }
+  }
+  S.gold += r.gold; S.gems += r.gems; S.tickets += r.tickets; save(); try { renderTop(); } catch (e) {}
+  clearReward();
+  const t = document.getElementById('ovt'); if (!t) return;
+  const lbl = res === 'win' ? '🏆 ผ่านเงื่อนไข! <b style="color:#ff5a4d;border:2px solid #ff5a4d;border-radius:6px;padding:0 6px;letter-spacing:1px">CLEAR!</b>' : res === 'lose' ? '💔 ยังไม่ผ่านเงื่อนไข' : '🏳 ยอมแพ้ — ไม่ได้รับรางวัล';
+  const amt = [r.gold ? `🪙 +${r.gold}` : '', r.gems ? `💎 +${r.gems}` : '', r.tickets ? `🎫 +${r.tickets}` : ''].filter(Boolean).join(' &nbsp; ');
+  const el = document.createElement('div'); el.id = 'mx-reward';
+  el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
+  el.innerHTML = `${lbl}<br>` + (first ? '<small style="color:#8fe08f">🎉 รางวัลผ่านครั้งแรก</small><br>' : '') +
+    (res === 'win' ? `<b>${amt || '—'}</b><br>` : '') +
+    (got ? `<small>🃏 ${esc(CARDS[got.key].n)} ${got.isNew ? '<b style="color:#ffd36a">NEW!</b>' : `(มีครบโควตาแล้ว → 🪙 +${got.gold})`}</small><br>` : '') +
+    (res === 'win' ? `<small>⏱ ${turns} เทิร์น · ❤ HP เหลือ ${hp}${rec ? ' · <b style="color:#ff5a4d">🆕 สถิติใหม่!</b>' : ''}</small><br>` : '') +
+    `<small style="opacity:.75">${c.icon} ${esc(c.name)}</small><br>` +
+    '<button id="mx-c-board" style="margin-top:6px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf">🎯 โหมดท้าทาย</button>';
+  t.insertAdjacentElement('afterend', el);
+  const bb = document.getElementById('mx-c-board');
+  if (bb) bb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; API.show(); openModal(cndBoardHTML()); };
+}
+/* ---- กติกาในสนาม: Cost ลด / ATK คูณ / บล็อกการ์ดผิดเงื่อนไข / ป้ายกติกาบนจอ ---- */
+function cndActive() { const g = curG(); return g && g._mxCnd && !g.over ? cndOf(g._mxCnd) : null; }
+function hookCnd() {
+  try {
+    const bt = window.beginTurn;
+    if (typeof bt === 'function' && !bt.__mhCnd) {
+      const w = function (p) {
+        const r = bt.apply(this, arguments);
+        try { const c = cndActive(), g = curG(); if (c && c.manaCut && g.p[p]) g.p[p].cost = Math.max(1, g.p[p].cost - c.manaCut); } catch (e) {}
+        return r;
+      };
+      w.__mhCnd = 1; window.beginTurn = w;
+    }
+    const st = window.stats;
+    if (typeof st === 'function' && !st.__mhCnd) {
+      const w = function () {
+        const x = st.apply(this, arguments);
+        try { const c = x && cndActive(); if (c && c.atkMul && typeof x.atk === 'number') x.atk = Math.round(x.atk * c.atkMul); } catch (e) {}
+        return x;
+      };
+      w.__mhCnd = 1; window.stats = w;
+    }
+    const pc = window.playCard;
+    if (typeof pc === 'function' && !pc.__mhCnd) {
+      const w = function (p, i) {
+        try {
+          const c = cndActive(), g = curG();
+          if (c && p === 0 && g && g.p) { const key = g.p[0].hand[i]; if (key && CARDS[key] && !c.ok(key)) { try { window.log('🚫 ผิดกติกาท้าทาย: ใช้ ' + CARDS[key].n + ' ไม่ได้'); raidBanner('🚫 ผิดกติกาท้าทาย', esc(c.rules[0])); } catch (e) {} return false; } }
+        } catch (e) {}
+        return pc.apply(this, arguments);
+      };
+      w.__mhCnd = 1; window.playCard = w;
+    }
+  } catch (e) { console.warn('[MHUI] challenge hook skipped', e); }
+  const css = document.createElement('style'); css.id = 'mx-cnd-css';
+  css.textContent = `#mx-cndbar{position:fixed;left:84px;right:84px;top:calc(6px + env(safe-area-inset-top,0px));z-index:58;pointer-events:none;text-align:center;padding:3px 8px;border-radius:10px;border:1px solid #c9a24b;background:rgba(14,18,10,.88);color:#f0cf72;font-weight:800;font-size:11px;line-height:1.3;box-shadow:0 2px 8px #000a}#mx-cndbar small{display:block;font-weight:600;font-size:10px;color:#e8e2cf}`;
+  document.head.appendChild(css);
+  setInterval(() => {                                          // ป้ายกติกาพิเศษแสดงตลอดการต่อสู้
+    const c = cndActive(), g = curG(); let el = document.getElementById('mx-cndbar');
+    const on = !!(c && g && g.p && !root.classList.contains('on'));
+    if (!on) { if (el) el.style.display = 'none'; return; }
+    if (!el) { el = document.createElement('div'); el.id = 'mx-cndbar'; document.body.appendChild(el); }
+    const html = `🎯 ${esc(c.name)}<small>${c.rules.map(esc).join(' · ')}</small>`;
+    if (el._h !== html) { el.innerHTML = html; el._h = html; }
+    el.style.display = 'block';
+  }, 400);
 }
 
 /* =====================================================================
@@ -802,7 +994,7 @@ function raidHTML() {
 }
 function startRaid() {
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
-  CHAL = null; QUEST = null; RAID_ON = true; closeModal(); API.hide();
+  CHAL = null; QUEST = null; RAID_ON = true; CND = null; closeModal(); API.hide();
   try { if (typeof window.startGame === 'function') window.startGame(); }
   catch (e) { console.error('[MHUI] startGame error', e); RAID_ON = false; API.show(); }
 }
@@ -938,7 +1130,7 @@ async function raidEscaton(g, ph) {
   const apply = () => { if (broke) { R.down = true; R.topples++; } window.dmgPlayer(0, dh); };
   if (B && typeof window.alaBurst === 'function') {
     /* เอฟเฟค + เสียงชุดเดียวกับพาสซีฟระเบิดครบ 5 ธาตุของ Alatreon (alaBurst ใน game.js) */
-    window.alaBurst(B, null, du, { src: null, label: '🌈 ESCATON JUDGMENT!', endMs: 4200, after: apply });
+    window.alaBurst(B, null, du, { src: null, label: '🌈 ESCATON JUDGMENT!', endMs: 4050, after: apply });
     await rwait(150);
   } else {                                                    // สำรอง: ถ้าไม่พบ alaBurst ใช้แบบเดิม
     document.body.classList.add('mx-shake'); await rwait(1300); document.body.classList.remove('mx-shake');
@@ -1540,11 +1732,11 @@ function uiSfxKind(action, el) {
   if (action === 'rvflip') return 'card';
   if (['rvopen', 'rvall', 'rvdone'].includes(action)) return 'menu';
   if (action === 'add') return 'deckAdd';
-  if (action === 'rem' || action === 'cleardeck' || action === 'autobuild') return 'deckChange';
+  if (action === 'rem' || action === 'cleardeck' || action === 'autobuild' || action === 'cndAuto') return 'deckChange';
   if (action === 'autofill') return 'menu';
   if (['inspect','shopview','setshow','pickShow'].includes(action)) return 'card';
-  if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff'].includes(action)) return 'menu';
-  if (['battle','claimdaily','shopbuy','pickDiff','liveStart','challenge','liveChallenge','liveJoin','savesettings','cloudsync','login','logout'].includes(action)) return 'confirm';
+  if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff','modeCnd','cndPick'].includes(action)) return 'menu';
+  if (['battle','cndStart','claimdaily','shopbuy','pickDiff','liveStart','challenge','liveChallenge','liveJoin','savesettings','cloudsync','login','logout'].includes(action)) return 'confirm';
   return 'tap';
 }
 function playUiSfx(kind, results) {
@@ -1636,7 +1828,8 @@ function modeHTML() {
     <button class="mx-mode" data-act="modeAI"><b>🤖</b><span><strong>เล่นคนเดียว (VS AI)</strong><small>ต่อสู้กับ AI · เลือกระดับความยากได้</small></span></button>
     <button class="mx-mode" data-act="modeQuest"><b>🗺</b><span><strong>โหมดด่านล่า (Hunt Quests)</strong><small>ผ่านด่าน 1★–5★ สู้บอสประจำด่าน · รับรางวัลผ่านด่านครั้งแรก</small><small class="mx-rw">ผ่านแล้ว ${questDone()}/${QUESTS.length} ด่าน</small></span></button>
     <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>
-    <button class="mx-mode" data-act="modeRaid"><b>🐉</b><span><strong>เรดบอส (Elder Dragon Raid)</strong><small>สู้ Alatreon จ้าวแห่งธาตุ 12 เทิร์น · วัดดาเมจรวม · ขึ้นอันดับ</small><small class="mx-rw">คะแนนสูงสุดของคุณ ${fmt(S.raid.best)}</small></span></button>`;
+    <button class="mx-mode" data-act="modeRaid"><b>🐉</b><span><strong>เรดบอส (Elder Dragon Raid)</strong><small>สู้ Alatreon จ้าวแห่งธาตุ 12 เทิร์น · วัดดาเมจรวม · ขึ้นอันดับ</small><small class="mx-rw">คะแนนสูงสุดของคุณ ${fmt(S.raid.best)}</small></span></button>
+    <button class="mx-mode" data-act="modeCnd"><b>🎯</b><span><strong>โหมดท้าทาย (Challenge)</strong><small>จัดเด็คตามเงื่อนไขพิเศษ เช่น ห้าม Disaster · ธาตุบังคับ · ปรับ Cost/ATK</small><small class="mx-rw">ผ่านแล้ว ${cndDone()}/${CNDS.length} เควสต์</small></span></button>`;
 }
 function diffHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
@@ -1759,44 +1952,15 @@ function subscribeLiveRoom(id) {
     if(d.status==='cancelled' && LIVE.active){toast('ห้องต่อสู้ถูกยกเลิก');cleanupLive(false);API.show();}
   },e=>{console.warn('[LIVE] room listener',e);toast('เชื่อมต่อห้องต่อสู้ไม่ได้: '+authErrorText(e));});
 }
-function liveAttackEffects(prev,next) {
-  const out=[];
-  if(!prev||!prev.p||!next||!next.p)return out;
-  const oldOpp=prev.p[1]&&prev.p[1].b||[], newOpp=next.p[1]&&next.p[1].b||[];
-  const oldMe=prev.p[0]&&prev.p[0].b||[], newMe=next.p[0]&&next.p[0].b||[];
-  const damaged=[];
-  for(let i=0;i<Math.max(oldMe.length,newMe.length);i++){
-    const a=oldMe[i],b=newMe[i];
-    if(a&&(!b||(+b.hp||0)<(+a.hp||0)))damaged.push(i);
-  }
-  const direct=prev.p[0]&&next.p[0]&&(+next.p[0].hp||0)<(+prev.p[0].hp||0);
-  for(let i=0;i<newOpp.length;i++){
-    const a=oldOpp[i],b=newOpp[i];
-    if(!b||!b.at||a&&a.at)continue;
-    let target=damaged.length?damaged.shift():(direct?-1:i);
-    out.push({t:'b',o:1,s:i,to:0,ts:target});
-  }
-  return out;
-}
-function showLiveFinished(g) {
-  if(!g||!g.over)return;
-  const won=(+g.p[1].hp||0)<=0 && (+g.p[0].hp||0)>0;
-  const t=document.getElementById('ovt');
-  if(t)t.textContent=won?'ชัยชนะ! 🏆':'พ่ายแพ้...';
-  const ov=document.getElementById('ov');
-  if(ov)ov.style.display='flex';
-}
 function applyLiveSnapshot(d) {
   if(!d.state)return;
   LIVE.active=true; LIVE.applying=true; LIVE.lastRev=+d.rev||0;
   try {
-    const prev=curG();
     const g=liveLocalState(d.state); g._openingDeal=false; g._openingDealShown=[];
     g._mxLv='friend'; g._mxLivePvP=true; g._mxFriend=LIVE.role==='guest'?(d.hostName||'เพื่อน'):(d.guestName||'เพื่อน');
     if(g.over)g._mxDone=false;
-    window.G=g; window.sel=null; window.busy=false; window.fxq=liveAttackEffects(prev,g);
+    window.G=g; window.sel=null; window.busy=false; window.fxq=[];
     API.hide(); clearReward(); if(typeof window.render==='function')window.render();
-    if(g.over)showLiveFinished(g);
     LIVE.lastSig=JSON.stringify(g); if(g.over)setTimeout(()=>{LIVE.active=false;},5000);
   } catch(e){console.error('[LIVE] apply state',e);toast('โหลดสถานะเกมจากเพื่อนไม่สำเร็จ');}
   LIVE.applying=false;
@@ -1923,6 +2087,10 @@ function act(a, d, el) {
     case 'battle': openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML()); break;
     case 'modeAI': openModal(diffHTML()); break;
     case 'modeQuest': openModal(questBoardHTML()); break;
+    case 'modeCnd': openModal(cndBoardHTML()); break;
+    case 'cndPick': openModal(cndDetailHTML(+d.id)); break;
+    case 'cndStart': startCnd(+d.id); break;
+    case 'cndAuto': cndAutoBuild(+d.id, !!d.go); break;
     case 'modeRaid': closeModal(); go('raid'); break;
     case 'raidStart': startRaid(); break;
     case 'raidLB': raidLoadLB(true); break;
@@ -2361,9 +2529,9 @@ const API = {
   getDeck() { return S.deck.slice(); },
   startBattle
 };
-let lastLevel = CONFIG.battle.defaultLevel, CHAL = null, QUEST = null, RAID_ON = false;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
+let lastLevel = CONFIG.battle.defaultLevel, CHAL = null, QUEST = null, RAID_ON = false, CND = null;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
 function startBattle(lv, chal) {
-  CHAL = chal || null; QUEST = null; RAID_ON = false;
+  CHAL = chal || null; QUEST = null; RAID_ON = false; CND = null;
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
   if (lv && CONFIG.battle.levels[lv]) lastLevel = lv;
   closeModal(); API.hide();
@@ -2412,14 +2580,14 @@ function hookBattle() {
       try {
         const g = curG();
         if (g && g.p) {
-          g._mxLv = RAID_ON ? 'raid' : QUEST ? QUEST.ai : (CHAL ? 'friend' : lastLevel); g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
+          g._mxLv = RAID_ON ? 'raid' : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); g._mxCnd = CND ? CND.id : 0; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
           /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
           if (!CHAL && !QUEST && !RAID_ON) {
-            const P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, lastLevel));
-            const fix = k => aiAllowed(k, lastLevel) ? k : ok[Math.floor(Math.random() * ok.length)];
+            const LV = CND ? CND.ai : lastLevel, P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, LV));
+            const fix = k => aiAllowed(k, LV) ? k : ok[Math.floor(Math.random() * ok.length)];
             if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
           }
-          if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else clearQuestBanner();
+          if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else { clearQuestBanner(); if (CND) cndSetup(g, CND); }
           if (typeof window.render === 'function') window.render();
         }
         clearReward();
@@ -2568,6 +2736,7 @@ function hookBattle() {
 function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
 function showReward(res, g) {
   if (g._mxRaid) { raidFinish(res, g); return; }
+  if (g._mxCnd) { showCndReward(res, g); return; }
   if (g._mxQuest) { showQuestReward(res, g); return; }
   recordDailyBattle(res, g);
   const B = CONFIG.battle, isFriend = g._mxLv === 'friend';
@@ -2595,7 +2764,7 @@ function showReward(res, g) {
 
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); buildGate();
+  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
   window.MHUI = API;
