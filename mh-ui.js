@@ -1759,15 +1759,44 @@ function subscribeLiveRoom(id) {
     if(d.status==='cancelled' && LIVE.active){toast('ห้องต่อสู้ถูกยกเลิก');cleanupLive(false);API.show();}
   },e=>{console.warn('[LIVE] room listener',e);toast('เชื่อมต่อห้องต่อสู้ไม่ได้: '+authErrorText(e));});
 }
+function liveAttackEffects(prev,next) {
+  const out=[];
+  if(!prev||!prev.p||!next||!next.p)return out;
+  const oldOpp=prev.p[1]&&prev.p[1].b||[], newOpp=next.p[1]&&next.p[1].b||[];
+  const oldMe=prev.p[0]&&prev.p[0].b||[], newMe=next.p[0]&&next.p[0].b||[];
+  const damaged=[];
+  for(let i=0;i<Math.max(oldMe.length,newMe.length);i++){
+    const a=oldMe[i],b=newMe[i];
+    if(a&&(!b||(+b.hp||0)<(+a.hp||0)))damaged.push(i);
+  }
+  const direct=prev.p[0]&&next.p[0]&&(+next.p[0].hp||0)<(+prev.p[0].hp||0);
+  for(let i=0;i<newOpp.length;i++){
+    const a=oldOpp[i],b=newOpp[i];
+    if(!b||!b.at||a&&a.at)continue;
+    let target=damaged.length?damaged.shift():(direct?-1:i);
+    out.push({t:'b',o:1,s:i,to:0,ts:target});
+  }
+  return out;
+}
+function showLiveFinished(g) {
+  if(!g||!g.over)return;
+  const won=(+g.p[1].hp||0)<=0 && (+g.p[0].hp||0)>0;
+  const t=document.getElementById('ovt');
+  if(t)t.textContent=won?'ชัยชนะ! 🏆':'พ่ายแพ้...';
+  const ov=document.getElementById('ov');
+  if(ov)ov.style.display='flex';
+}
 function applyLiveSnapshot(d) {
   if(!d.state)return;
   LIVE.active=true; LIVE.applying=true; LIVE.lastRev=+d.rev||0;
   try {
+    const prev=curG();
     const g=liveLocalState(d.state); g._openingDeal=false; g._openingDealShown=[];
     g._mxLv='friend'; g._mxLivePvP=true; g._mxFriend=LIVE.role==='guest'?(d.hostName||'เพื่อน'):(d.guestName||'เพื่อน');
     if(g.over)g._mxDone=false;
-    window.G=g; window.sel=null; window.busy=false; window.fxq=[];
+    window.G=g; window.sel=null; window.busy=false; window.fxq=liveAttackEffects(prev,g);
     API.hide(); clearReward(); if(typeof window.render==='function')window.render();
+    if(g.over)showLiveFinished(g);
     LIVE.lastSig=JSON.stringify(g); if(g.over)setTimeout(()=>{LIVE.active=false;},5000);
   } catch(e){console.error('[LIVE] apply state',e);toast('โหลดสถานะเกมจากเพื่อนไม่สำเร็จ');}
   LIVE.applying=false;
