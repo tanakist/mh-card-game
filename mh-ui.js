@@ -338,7 +338,7 @@ let S = null;
 function defaultState() {
   const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
   return { v: 1, name: CONFIG.start.name, avatar: 1, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
-           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} } };
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} }, raid: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} } };
 }
 function load() {
   let s = null;
@@ -360,6 +360,9 @@ function normalizeS() {
   Object.keys(S.newCards).forEach(k => { if (!S.owned[k]) delete S.newCards[k]; });
   S.quests = (S.quests && typeof S.quests === 'object') ? S.quests : {};   // ความคืบหน้าโหมดด่านล่า (ผ่านด่าน/รับรางวัลครั้งแรกแล้ว)
   ['cleared', 'claimed'].forEach(k => { if (!S.quests[k] || typeof S.quests[k] !== 'object') S.quests[k] = {}; });
+  S.raid = (S.raid && typeof S.raid === 'object') ? S.raid : {};   // สถิติเรดบอส Alatreon (คะแนนสูงสุด/รางวัลที่รับแล้ว)
+  ['best', 'bestTurns', 'runs', 'last', 'sub'].forEach(k => { S.raid[k] = Math.max(0, Math.floor(+S.raid[k] || 0)); });
+  if (!S.raid.claimed || typeof S.raid.claimed !== 'object') S.raid.claimed = {};
   if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   ensureDaily();
@@ -633,7 +636,7 @@ function startQuest(id) {
   const q = QUESTS.find(x => x.id === id); if (!q) return;
   if (!questUnlocked(id)) { toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); return; }
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
-  CHAL = null; QUEST = q; closeModal(); API.hide();
+  CHAL = null; QUEST = q; RAID_ON = false; closeModal(); API.hide();
   try { if (typeof window.startGame === 'function') window.startGame(); }
   catch (e) { console.error('[MHUI] startGame error', e); QUEST = null; API.show(); }
 }
@@ -697,6 +700,266 @@ function showQuestReward(res, g) {
   t.insertAdjacentElement('afterend', el);
   const bb = document.getElementById('mx-q-board');
   if (bb) bb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; API.show(); openModal(questBoardHTML()); };
+}
+
+/* =====================================================================
+   ELDER DRAGON RAID — เรดบอส Alatreon จ้าวแห่งธาตุ (12 เทิร์น · 3 เฟสธาตุ · วัดดาเมจรวม)
+   ศัตรู = ตัวบอสเอง (ไม่มียูนิต) → ยูนิตฝั่งเราโจมตีตรงที่บอส ดาเมจที่ลดจาก HP 99,999 = คะแนน
+   ===================================================================== */
+const RAID = {
+  boss: 'ala', hp: 99999, turns: 12,
+  weakMul: 1.5,        // ยูนิตธาตุแพ้ทางตีบอสแรงขึ้น ×1.5 (และสะสมเข้า Topple Gauge)
+  downMul: 1.5,        // บอสล้ม (เบรกสำเร็จ): รับดาเมจ ×1.5 ตลอดเทิร์นถัดไปของผู้เล่น
+  breakMul: .2,        // เบรก Escaton สำเร็จ: ดาเมจท่าไม้ตายเหลือ 20% (ลด 80%)
+  blightPct: .25,      // Dragonblight: ATK -25% นาน 2 เทิร์นของผู้เล่น (ฮีลเพื่อล้างได้)
+  goldPerDmg: .25, goldCap: 2500,                // เหรียญปลอบใจทุกรอบ = ดาเมจ × 0.25 (สูงสุด 2,500)
+  phases: [
+    { name: 'ธาตุไฟ', icon: '🔥', weak: ['w', 'i'], weakTxt: '💧 น้ำ / ❄ น้ำแข็ง', topple: 500, strikes: 2, strikeDmg: 55, blight: .35, escUnit: 160, escHero: 90, turns: '1–4' },
+    { name: 'ธาตุน้ำแข็ง', icon: '❄', weak: ['f', 't'], weakTxt: '🔥 ไฟ / ⚡ สายฟ้า', topple: 500, strikes: 2, strikeDmg: 70, blight: .4, escUnit: 200, escHero: 130, turns: '5–8' },
+    { name: 'ธาตุมังกรคลั่ง', icon: '🐉', weak: ['d'], weakTxt: '🐉 มังกร', topple: 300, strikes: 3, strikeDmg: 95, blight: .5, escUnit: 260, escHero: 180, turns: '9–12', enraged: true }
+  ],
+  tiers: [                                       // รางวัลตามระดับคะแนน (รับครั้งเดียวต่อระดับ เมื่อคะแนนถึงเกณฑ์ตอนจบรอบ)
+    { id: 1, score: 500, gems: 100 },
+    { id: 2, score: 1500, gems: 200, tickets: 1 },
+    { id: 3, score: 3000, gems: 400, tickets: 2 },
+    { id: 4, score: 5000, gems: 600, tickets: 3 },
+    { id: 5, score: 8000, gems: 1000, tickets: 5 },
+    { id: 6, score: 12000, gems: 1500, tickets: 8 }
+  ]
+};
+const rwait = ms => new Promise(r => setTimeout(r, ms));
+const raidPhase = t => Math.min(RAID.phases.length - 1, Math.floor((Math.max(1, t) - 1) / 4));
+const raidTierTxt = t => [t.gems ? '💎' + t.gems : '', t.tickets ? '🎫' + t.tickets : '', t.gold ? '🪙' + t.gold : ''].filter(Boolean).join(' ');
+
+/* ---- อันดับ (Firestore: raid_scores/{uid}) ---- */
+const RAIDLB = { rows: null, err: '', loading: false, at: 0 };
+function raidLBHTML() {
+  if (!RAIDLB.rows) return `<div class="mx-dim-t">${esc(RAIDLB.err || 'ยังไม่มีข้อมูล')}</div>`;
+  if (!RAIDLB.rows.length) return '<div class="mx-dim-t">ยังไม่มีใครทำคะแนน — เป็นคนแรกเลย!</div>';
+  const me = AUTH.user && AUTH.user.uid;
+  return `<div class="mx-lb">${RAIDLB.rows.map((r, i) => `<div class="mx-lbrow ${r.uid === me ? 'me' : ''}"><i class="rk">${i < 3 ? ['🥇', '🥈', '🥉'][i] : i + 1}</i>${profileAvatarHTML(r.avatar, 'mx-lbav')}<span>${esc(r.name || 'นักล่า')}</span><b>${fmt(r.score || 0)}</b></div>`).join('')}</div>`;
+}
+async function raidLoadLB(force) {
+  const box = () => document.getElementById('mx-lb');
+  if (RAIDLB.loading) return;
+  if (!force && RAIDLB.rows && Date.now() - RAIDLB.at < 30000) { if (box()) box().innerHTML = raidLBHTML(); return; }
+  if (!AUTH.fs || !AUTH.db || !AUTH.user) { RAIDLB.rows = null; RAIDLB.err = AUTH.user ? 'ยังเชื่อมต่อ Firebase ไม่ได้' : 'ต้องล็อกอินเพื่อดูตารางอันดับ'; if (box()) box().innerHTML = raidLBHTML(); return; }
+  RAIDLB.loading = true; if (box()) box().innerHTML = '<div class="mx-dim-t">กำลังโหลดอันดับ…</div>';
+  try {
+    const f = AUTH.fs, snap = await f.getDocs(f.query(f.collection(AUTH.db, 'raid_scores'), f.orderBy('score', 'desc'), f.limit(20)));
+    RAIDLB.rows = snap.docs.map(d => d.data()); RAIDLB.err = ''; RAIDLB.at = Date.now();
+  } catch (e) {
+    RAIDLB.rows = null;
+    RAIDLB.err = ((e && e.code) || '').includes('permission') ? 'ยังอ่านอันดับไม่ได้ — ต้องตั้งกฎ Firestore สำหรับ raid_scores ก่อน' : authErrorText(e);
+  }
+  RAIDLB.loading = false; if (box()) box().innerHTML = raidLBHTML();
+}
+async function raidSubmit() {                       // ส่งคะแนนสูงสุดขึ้นอันดับ (เฉพาะเมื่อสูงกว่าที่เคยส่ง)
+  const r = S.raid; if (!(r.best > (r.sub || 0))) return 'skip';
+  if (!AUTH.fs || !AUTH.db || !AUTH.user) return 'offline';
+  try {
+    await AUTH.fs.setDoc(AUTH.fs.doc(AUTH.db, 'raid_scores', AUTH.user.uid), { uid: AUTH.user.uid, name: String(S.name || 'นักล่า').slice(0, 24), avatar: profileAvatar(S.avatar), score: r.best, turns: r.bestTurns || 0, boss: RAID.boss, at: Date.now() });
+    r.sub = r.best; save(); RAIDLB.at = 0; return 'ok';
+  } catch (e) { return 'err'; }
+}
+
+/* ---- หน้าเมนูเรดบอส ---- */
+function raidTiersHTML() {
+  const r = S.raid, max = RAID.tiers[RAID.tiers.length - 1].score;
+  return `<div class="mx-bar"><i style="width:${Math.min(100, r.best / max * 100)}%"></i></div>` + RAID.tiers.map(t => {
+    const ok = !!r.claimed[t.id];
+    return `<div class="mx-rtier ${ok ? 'ok' : ''}"><b>${fmt(t.score)}+</b><span>${raidTierTxt(t)}</span><em>${ok ? '✔ รับแล้ว' : (r.best >= t.score ? '🎁 รับตอนจบรอบถัดไป' : 'ยังไม่ถึง')}</em></div>`;
+  }).join('');
+}
+function raidHTML() {
+  const r = S.raid, v = validateDeck(S.deck);
+  return `<div class="mx-page-h"><h2>🐉 เรดบอส <small>Elder Dragon Raid</small></h2><button class="mx-link" data-act="nav" data-p="lobby">‹ ล็อบบี้</button></div>
+    <section class="mx-panel mx-raidbox">
+      <div class="mx-raidtop"><div class="mx-show-card">${cardHTML(RAID.boss)}</div>
+        <div class="mx-raidinfo"><h3>Alatreon <small>จ้าวแห่งธาตุ</small></h3>
+          <div class="mx-chips">${chipHTML('👹 Elder Dragon', '#d0452f')}${chipHTML('❤ HP ' + fmt(RAID.hp), '#7a6226')}${chipHTML('⏱ ' + RAID.turns + ' เทิร์น', '#4f8fd0')}${chipHTML('3 เฟสธาตุ', '#a05bd0')}</div>
+          <p class="mx-desc">เอาชีวิตรอดให้ครบ ${RAID.turns} เทิร์นและทำดาเมจรวมให้ได้มากที่สุด — คะแนน = ดาเมจที่ทำใส่บอส</p></div></div>
+      <div class="mx-battle-wrap"><button class="mx-battle ${v.ok ? '' : 'locked'}" data-act="raidStart"><span>⚔</span> เข้าสู่การล่า</button>
+        <div class="mx-deckline ${v.ok ? 'ok' : 'warn'}">${v.ok ? `✔ เด็คพร้อม (${S.deck.length}/${CONFIG.deck.size})` : `⚠ ต้องจัดเด็คให้ครบ ${CONFIG.deck.size} ใบและถูกกฎก่อน`}<button class="mx-link" data-act="nav" data-p="deck">จัดเด็ค ›</button></div></div>
+    </section>
+    <section class="mx-panel"><h3>🏅 คะแนนสูงสุดของคุณ</h3>
+      <div class="mx-hs"><b>${fmt(r.best)}</b><small>Personal High Score${r.best ? ` · รอดถึงเทิร์น ${r.bestTurns}/${RAID.turns}` : ''} · เล่นแล้ว ${r.runs} รอบ${r.last ? ` · รอบล่าสุด ${fmt(r.last)}` : ''}</small></div>
+      <h3 style="margin-top:12px">🎁 รางวัลตามระดับคะแนน</h3>${raidTiersHTML()}
+    </section>
+    <section class="mx-panel"><h3>📜 กติกาการล่า</h3>
+      <div class="mx-rphases">${RAID.phases.map((p, i) => `<div class="mx-rph"><b>${p.icon} เทิร์น ${p.turns}</b><span>${p.name}${p.enraged ? ' · บอสโจมตีแรงขึ้น' : ''}</span><em>แพ้ทาง ${p.weakTxt}</em><small>⚠ Escaton Judgment เทิร์น ${(i + 1) * 4} · เกจเบรก ${fmt(p.topple)}</small></div>`).join('')}</div>
+      <ul class="mx-ul">
+        <li>ทุกเทิร์นหลังคุณจบเทิร์น Alatreon จะโจมตียูนิตฝั่งคุณ (เฟสละ 2-3 ครั้ง) ถ้าไม่มียูนิตจะโจมตีตัวคุณโดยตรง</li>
+        <li>การโจมตีมีโอกาสทำให้ยูนิตติด <b>Dragonblight</b> — ATK ลด 25% นาน 2 เทิร์น <b>ฮีลยูนิตเพื่อล้างสถานะ</b></li>
+        <li>ยูนิตธาตุแพ้ทางของเฟสนั้นตีบอสแรงขึ้น ×1.5 และดาเมจนั้นสะสมใน <b>Topple Gauge</b></li>
+        <li>ทุก 4 เทิร์น (4/8/12) บอสร่าย <b>Escaton Judgment</b> แทนการโจมตีปกติ ใส่ดาเมจทุกยูนิตและตัวคุณ</li>
+        <li>ถ้า Topple Gauge เต็มก่อนท่าถูกร่าย = <b>เบรกสำเร็จ</b> ดาเมจท่าไม้ตายลดลง 80% และบอสล้ม รับดาเมจ ×1.5 ตลอดเทิร์นถัดไป</li>
+        <li>ถ้าคุณแพ้ก่อนครบ ${RAID.turns} เทิร์น จะนับดาเมจที่ทำได้ถึงตอนนั้นเป็นคะแนน · เทิร์นแรกสุดห้ามโจมตีตามกติกาเกม</li>
+      </ul></section>
+    <section class="mx-panel"><h3>🏆 Raid Leaderboard</h3><div id="mx-lb"><div class="mx-dim-t">กำลังโหลดอันดับ…</div></div>
+      <div class="mx-row"><button class="mx-btn alt" data-act="raidLB">🔄 รีเฟรชอันดับ</button></div></section>`;
+}
+function startRaid() {
+  if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
+  CHAL = null; QUEST = null; RAID_ON = true; closeModal(); API.hide();
+  try { if (typeof window.startGame === 'function') window.startGame(); }
+  catch (e) { console.error('[MHUI] startGame error', e); RAID_ON = false; API.show(); }
+}
+
+/* ---- ฉากต่อสู้ ---- */
+function raidSetup(g) {
+  const E = g.p[1];
+  E.hp = RAID.hp; E.deck = []; E.hand = [];                  // ศัตรู = บอส ไม่มีการ์ดบนมือ/เด็ค
+  g.raid = { total: 0, gauge: 0, phase: 0, down: false, topples: 0, blights: 0, completed: false, phaseDmg: [0, 0, 0] };
+  clearQuestBanner();
+  try { if (typeof window.log === 'function') window.log('🐉 เรดบอส Alatreon — เอาชีวิตรอด 12 เทิร์น!'); } catch (e) {}
+  raidTurnStart(g, true);
+}
+function raidBanner(title, sub) {
+  const old = document.getElementById('mx-raidbn'); if (old) old.remove();
+  const el = document.createElement('div'); el.id = 'mx-raidbn';
+  el.innerHTML = `<b>${title}</b><span>${sub}</span>`;
+  el.onclick = () => el.remove();
+  document.body.appendChild(el);
+  setTimeout(() => { if (el.parentNode) { el.classList.add('out'); setTimeout(() => el.remove(), 600); } }, 4200);
+}
+function raidTurnStart(g, first) {                          // เรียกตอนเริ่มเทิร์นผู้เล่นทุกครั้ง
+  const R = g.raid, T = g.p[0].tn, ph = raidPhase(T), P = RAID.phases[ph];
+  if (ph !== R.phase) { R.phase = ph; R.gauge = 0; }         // เปลี่ยนเฟส → เกจเบรกรีเซ็ต
+  if (T % 4 === 0) raidBanner('⚠ Escaton Judgment!', 'บอสจะร่ายท่าไม้ตายหลังจบเทิร์นนี้ — ดันเกจ Topple ให้เต็มเพื่อเบรก!');
+  else if (first || (T - 1) % 4 === 0) raidBanner(`${P.icon} เฟส ${ph + 1}: ${P.name}`, `จุดอ่อน: ${P.weakTxt}${P.enraged ? ' · บอสโจมตีแรงขึ้น!' : ''}`);
+}
+function raidWeak(u, ph) {
+  const c = u && CARDS[u.key]; if (!c) return false;
+  return elsOf(c).some(e => RAID.phases[ph].weak.indexOf(e) >= 0);
+}
+function raidAfterHit(g, u, dealt) {                        // หลัง attackPlayer สำเร็จ: คิดจุดอ่อน/ล้ม/เกจ/คะแนน
+  const R = g.raid, E = g.p[1]; if (!R || dealt <= 0) return;
+  const ph = raidPhase(g.p[0].tn), P = RAID.phases[ph], weak = raidWeak(u, ph);
+  const extra = Math.round(dealt * (weak ? RAID.weakMul : 1) * (R.down ? RAID.downMul : 1)) - dealt;
+  if (extra > 0) { E.hp -= extra; try { window.fl(1, -1, (R.down ? '💥' : '') + (weak ? 'WEAK ' : '') + '+' + extra, 'y pop'); } catch (e) {} }
+  if (E.hp < 1) E.hp = 1;
+  const total = dealt + Math.max(0, extra);
+  R.total += total; R.phaseDmg[ph] += total;
+  if (weak) R.gauge = Math.min(P.topple, R.gauge + Math.round(dealt * RAID.weakMul));
+}
+function raidBoom(t) {
+  try {
+    const de = document.querySelector('.slot[data-o="' + t.o + '"][data-s="' + window.slotOf(t) + '"]');
+    if (de) { const r = de.getBoundingClientRect(); window.fxq.push({ t: 'boom', o: t.o, rect: { left: r.left, top: r.top, width: r.width, height: r.height } }); }
+  } catch (e) {}
+}
+function raidBlight(g, t) {                                 // Dragonblight: ลด ATK ชั่วคราว
+  const fl = (txt, c) => { try { window.fl(t.o, window.slotOf(t), txt, c); } catch (e) {} };
+  if (t.__dbl) { t.__dbl.t = 2; return; }
+  const amt = Math.max(1, Math.round(t.atk * RAID.blightPct));
+  t.atk -= amt; t.__dbl = { t: 2, amt }; g.raid.blights++;
+  fl('🐉 Dragonblight -' + amt + ' ATK', 'p pop');
+}
+function raidCleanse(u, why) {
+  if (!u || !u.__dbl) return;
+  u.atk += u.__dbl.amt; delete u.__dbl;
+  try { window.fl(u.o, window.slotOf(u), why || 'ล้าง Dragonblight', 'g pop'); } catch (e) {}
+}
+async function raidStrikes(g, P) {
+  for (let i = 0; i < P.strikes && !g.over; i++) {
+    const us = window.units(0);
+    if (!us.length) {
+      try { window.log('Alatreon โจมตีผู้เล่นโดยตรง (' + P.strikeDmg + ')'); } catch (e) {}
+      window.dmgPlayer(0, P.strikeDmg);
+    } else {
+      const t = us[Math.floor(Math.random() * us.length)];
+      try { window.log('Alatreon โจมตี ' + CARDS[t.key].n); } catch (e) {}
+      raidBoom(t); window.dmgUnit(t, P.strikeDmg, null, false);
+      if (window.alive(t) && Math.random() < P.blight) raidBlight(g, t);
+    }
+    window.render(); await rwait(700);
+    while (typeof TGX_LOCK !== 'undefined' && TGX_LOCK > 0 && !g.over) await rwait(100);
+  }
+}
+async function raidEscaton(g, ph) {
+  const R = g.raid, P = RAID.phases[ph], broke = R.gauge >= P.topple, k = broke ? RAID.breakMul : 1;
+  const fx = document.createElement('div'); fx.id = 'mx-escaton'; fx.className = broke ? 'broke' : '';
+  fx.innerHTML = `<b>ESCATON JUDGMENT</b><span>${broke ? '💥 BREAK! เบรกท่าสำเร็จ — ดาเมจลด 80%' : 'ท่าไม้ตายของ Alatreon!'}</span>`;
+  document.body.appendChild(fx); document.body.classList.add('mx-shake');
+  try { window.log('Alatreon ร่าย Escaton Judgment' + (broke ? ' — ถูกเบรก!' : '')); } catch (e) {}
+  await rwait(1300); document.body.classList.remove('mx-shake');
+  if (broke) { R.down = true; R.topples++; }
+  const du = Math.round(P.escUnit * k), dh = Math.round(P.escHero * k);
+  window.units(0).slice().forEach(u => { if (window.alive(u)) { raidBoom(u); window.dmgUnit(u, du, null, false); } });
+  window.dmgPlayer(0, dh);
+  window.render(); await rwait(900);
+  fx.classList.add('out'); setTimeout(() => fx.remove(), 600);
+  while (typeof TGX_LOCK !== 'undefined' && TGX_LOCK > 0 && !g.over) await rwait(100);
+}
+async function raidBossTurn(g) {                            // แทน aiTurn ของเกมเมื่ออยู่ในโหมดเรด
+  const R = g.raid, T = g.p[0].tn, ph = raidPhase(T), P = RAID.phases[ph];
+  busy = true;
+  try { window.beginTurn(1); } catch (e) {}
+  g.p[1].hand = []; g.p[1].deck = [];
+  R.down = false;                                           // บอสลุกขึ้นแล้ว
+  window.units(0).forEach(u => { if (u.__dbl && --u.__dbl.t <= 0) raidCleanse(u, 'Dragonblight หมดเวลา'); });
+  window.render(); await rwait(500);
+  if (T % 4 === 0) await raidEscaton(g, ph); else await raidStrikes(g, P);
+  if (g.over) { busy = false; return; }                     // ผู้เล่นแพ้ (dmgPlayer จบเกมให้เอง)
+  if (T >= RAID.turns) {                                    // ครบ 12 เทิร์น
+    R.completed = true; g.over = true;
+    const t = document.getElementById('ovt'); if (t) t.textContent = 'ครบ 12 เทิร์น! 🐉';
+    const ov = document.getElementById('ov'); if (ov) ov.style.display = 'flex';
+    busy = false; return;
+  }
+  window.endStun(1); window.beginTurn(0); busy = false;
+  raidTurnStart(g, false); window.render();
+}
+function raidHud(g) {
+  let el = document.getElementById('mx-raidhud');
+  if (!(g && g.raid && g._mxRaid && g.p && !g.over)) { if (el) el.style.display = 'none'; return; }
+  if (!el) { el = document.createElement('div'); el.id = 'mx-raidhud'; document.body.appendChild(el); }
+  const R = g.raid, T = Math.min(RAID.turns, g.p[0].tn), ph = raidPhase(T), P = RAID.phases[ph];
+  const left = RAID.turns - T, esc = T % 4 === 0;
+  const html = `<div class="rh-top"><b>🐉 ALATREON</b><span class="rh-ph">${P.icon} ${P.name}</span><span class="rh-turn">เทิร์น ${T}/${RAID.turns}</span></div>
+    <div class="rh-mid"><div class="rh-gauge ${R.gauge >= P.topple ? 'full' : ''}"><i style="width:${Math.min(100, R.gauge / P.topple * 100)}%"></i><em>Topple ${fmt(R.gauge)}/${fmt(P.topple)} · แพ้ทาง ${P.weakTxt}</em></div><div class="rh-dmg">💥 ${fmt(R.total)}</div></div>
+    <div class="rh-bot ${esc ? 'warn' : ''}">${R.down ? '💥 บอสล้ม! รับดาเมจ ×1.5 · ' : ''}${esc ? '⚠ Escaton Judgment หลังจบเทิร์นนี้' : `Escaton ในอีก ${(4 - T % 4) % 4 || 4} เทิร์น`} · HP บอส ${fmt(Math.max(0, g.p[1].hp))} · เหลือ ${left} เทิร์น</div>`;
+  if (el._h !== html) { el.innerHTML = html; el._h = html; }
+  el.style.display = 'block';
+}
+function raidBadges() {                                     // ไอคอน Dragonblight บนยูนิตที่ติดสถานะ
+  const g = curG(); if (!g || !g._mxRaid || !g.p) return;
+  g.p[0].b.forEach((u, i) => {
+    if (!u || !u.__dbl) return;
+    const s = document.querySelector('.slot[data-o="0"][data-s="' + i + '"]');
+    if (s && !s.querySelector('.mx-dbl')) { const b = document.createElement('i'); b.className = 'mx-dbl'; b.textContent = '🐉' + u.__dbl.t; s.appendChild(b); }
+  });
+}
+async function raidFinish(res, g) {                         // สรุปผล: คะแนน · สถิติ · รางวัลตามระดับ · อันดับ
+  clearQuestBanner();
+  const hud = document.getElementById('mx-raidhud'); if (hud) hud.style.display = 'none';
+  const R = g.raid; if (!R) return;
+  const r = S.raid, sc = Math.round(R.total), reached = R.completed ? RAID.turns : Math.min(RAID.turns, g.p[0].tn);
+  const rec = sc > (r.best || 0);
+  r.runs++; r.last = sc;
+  if (rec) { r.best = sc; r.bestTurns = reached; }
+  const newTiers = RAID.tiers.filter(t => sc >= t.score && !r.claimed[t.id]);
+  newTiers.forEach(t => { r.claimed[t.id] = true; S.gems += t.gems || 0; S.tickets += t.tickets || 0; S.gold += t.gold || 0; });
+  const runGold = Math.min(RAID.goldCap, Math.round(sc * RAID.goldPerDmg)); S.gold += runGold;
+  save(); try { renderTop(); } catch (e) {}
+  clearReward();
+  const t = document.getElementById('ovt'); if (!t) return;
+  const tg = newTiers.reduce((a, x) => { a.gems += x.gems || 0; a.tickets += x.tickets || 0; return a; }, { gems: 0, tickets: 0 });
+  const el = document.createElement('div'); el.id = 'mx-reward';
+  el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
+  el.innerHTML = `<small>${R.completed ? '🏁 รอดครบ ' + RAID.turns + ' เทิร์น' : '💀 พ่ายแพ้/ยอมแพ้ที่เทิร์น ' + reached + '/' + RAID.turns}</small><br>
+    <b style="font-size:26px">💥 ${fmt(sc)}</b><br>${rec ? '<b style="color:#ff5a4d">🆕 สถิติใหม่!</b><br>' : `<small style="opacity:.75">สูงสุดของคุณ ${fmt(r.best)}</small><br>`}
+    <small>🔥 ${fmt(R.phaseDmg[0])} · ❄ ${fmt(R.phaseDmg[1])} · 🐉 ${fmt(R.phaseDmg[2])} &nbsp; | เบรกสำเร็จ ${R.topples} ครั้ง · Dragonblight ${R.blights} ครั้ง</small><br>
+    <b>🪙 +${runGold}${tg.gems ? ' &nbsp; 💎 +' + tg.gems : ''}${tg.tickets ? ' &nbsp; 🎫 +' + tg.tickets : ''}</b><br>
+    ${newTiers.length ? `<small style="color:#8fe08f">🎁 ผ่านเกณฑ์รางวัล ${newTiers.map(x => fmt(x.score) + '+').join(', ')}</small><br>` : ''}
+    <small id="mx-rsub" style="opacity:.8">กำลังอัปเดตอันดับ…</small><br>
+    <button id="mx-r-page" style="margin-top:6px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf">🐉 หน้าเรดบอส</button>`;
+  t.insertAdjacentElement('afterend', el);
+  const pb = document.getElementById('mx-r-page');
+  if (pb) pb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; API.show(); go('raid'); };
+  const st = await raidSubmit(), sub = document.getElementById('mx-rsub');
+  if (sub) sub.textContent = st === 'ok' ? '✔ อัปเดตอันดับแล้ว' : st === 'skip' ? 'ยังไม่ทำลายสถิติเดิมในอันดับ' : st === 'offline' ? 'ออฟไลน์ — ส่งขึ้นอันดับตอนรอบหน้าที่ออนไลน์' : '⚠ ส่งขึ้นอันดับไม่สำเร็จ (ตรวจกฎ Firestore ของ raid_scores)';
 }
 
 /* =====================================================================
@@ -832,6 +1095,7 @@ function lobbyHTML() {
     </div>
     <div class="mx-tiles">
       <button class="mx-navtile mx-daily-tile" data-act="nav" data-p="daily"><b>🎁</b>ล็อกอิน & ภารกิจรายวัน</button>
+      <button class="mx-navtile mx-raid-tile" data-act="nav" data-p="raid"><b>🐉</b>เรดบอส (Elder Dragon Raid)</button>
       ${[['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่มกาชา'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลังมอนสเตอร์'], ['combos', '🔗', 'คอมโบ']].map(t => `<button class="mx-navtile" data-act="nav" data-p="${t[0]}">${t[0] === 'deck' && anyNewCard() ? '<u class="mx-dot"></u>' : ''}<b>${t[1]}</b>${t[2]}</button>`).join('')}
     </div>
   </div>`;
@@ -1168,7 +1432,7 @@ function buyShop(i) {
 }
 
 let root, viewEl, topEl, modalEl, toastTimer;
-const PAGES = { lobby: lobbyHTML, daily: dailyHTML, deck: deckHTML, gacha: gachaHTML, shop: shopHTML, collection: collectionHTML, combos: combosHTML };
+const PAGES = { lobby: lobbyHTML, daily: dailyHTML, deck: deckHTML, gacha: gachaHTML, shop: shopHTML, collection: collectionHTML, combos: combosHTML, raid: raidHTML };
 const NAV = [['lobby', '🏠', 'ล็อบบี้'], ['daily', '🎁', 'รายวัน'], ['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่ม'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลัง'], ['combos', '🔗', 'คอมโบ'], ['rules', '❓', 'คู่มือ']];
 
 function renderTop() {
@@ -1186,6 +1450,7 @@ function renderView(keepScroll) {
   viewEl.innerHTML = `<div class="mx-pg">${PAGES[UI.page]()}</div>`;
   viewEl.scrollTop = y;
   renderNav();
+  if (UI.page === 'raid') raidLoadLB(false);
 }
 function go(p) { UI.page = p; closeModal(); renderView(); }
 /* โหมดเต็มจอ: ซ่อนแถบ URL/สถานะของเบราว์เซอร์ (Android Chrome รองรับ · iPhone Safari ไม่รองรับ) */
@@ -1566,6 +1831,8 @@ function act(a, d, el) {
     case 'battle': openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML()); break;
     case 'modeAI': openModal(diffHTML()); break;
     case 'modeQuest': openModal(questBoardHTML()); break;
+    case 'raidStart': startRaid(); break;
+    case 'raidLB': raidLoadLB(true); break;
     case 'questPick': { const id = +d.id; if (!questUnlocked(id)) toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); else openModal(questDetailHTML(id)); break; }
     case 'questStart': startQuest(+d.id); break;
     case 'modeFriend': openModal(friendsHTML()); break;
@@ -1750,6 +2017,42 @@ const CSS = `
 .mx-tile .mx-newbadge{position:absolute;right:-4px;top:-6px;z-index:4;font-style:normal;font-size:11px;font-weight:900;letter-spacing:.3px;color:#fff;background:linear-gradient(135deg,#e0312a 0%,#f0b24a 100%);border:1px solid #fff8;border-radius:7px;padding:1px 6px;box-shadow:0 0 9px #f0b24add,0 1px 3px #000a;transform:rotate(8deg);animation:mxnewp 1s ease-in-out infinite alternate;pointer-events:none;text-shadow:0 1px 2px #0008}
 @keyframes mxnewp{from{transform:rotate(8deg) scale(1)}to{transform:rotate(8deg) scale(1.14)}}
 .mx-newhint{margin:6px 0 2px;padding:6px 10px;border-radius:8px;font-size:12px;font-weight:700;color:#ffe9a8;background:linear-gradient(90deg,#e0312a33,#f0b24a22);border:1px solid #f0b24a88}
+.mx-raidtop{display:flex;gap:12px;align-items:flex-start}
+.mx-raidinfo{flex:1;min-width:0}.mx-raidinfo h3{margin:0 0 4px}
+.mx-hs{display:flex;flex-direction:column;align-items:flex-start;margin:4px 0}
+.mx-hs b{font-size:34px;color:#ffd36a;text-shadow:0 0 14px #f0b24a66;line-height:1.1}.mx-hs small{opacity:.8}
+.mx-rtier{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid #7a622633;font-size:13px}
+.mx-rtier b{width:78px;color:#f0cf72}.mx-rtier span{flex:1}.mx-rtier em{font-style:normal;font-size:11px;opacity:.7}.mx-rtier.ok{color:#8fe08f}.mx-rtier.ok b{color:#8fe08f}
+.mx-rphases{display:flex;flex-direction:column;gap:7px;margin:6px 0 10px}
+.mx-rph{display:flex;flex-direction:column;gap:1px;padding:8px 10px;border-radius:10px;border:1px solid #7a6226;background:linear-gradient(#1c2616,#10150c);font-size:13px}
+.mx-rph b{color:#f0cf72}.mx-rph em{font-style:normal;color:#8fd0ff}.mx-rph small{opacity:.75}
+.mx-lb{display:flex;flex-direction:column;gap:5px;margin:6px 0}
+.mx-lbrow{display:flex;align-items:center;gap:8px;padding:5px 8px;border-radius:9px;background:#0e130c;border:1px solid #7a622633}
+.mx-lbrow.me{border-color:#f0b24a;background:linear-gradient(90deg,#3a2b0a,#0e130c)}
+.mx-lbrow .rk{width:26px;text-align:center;font-style:normal;font-weight:800;color:#f0cf72}
+.mx-lbrow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mx-lbrow b{color:#ffd36a}
+.mx-lbav{width:26px;height:26px;border-radius:50%;object-fit:contain;background:#000;border:1px solid #7a6226}
+#mx-raidhud{position:fixed;left:6px;right:6px;top:calc(34px + env(safe-area-inset-top,0px));z-index:55;display:none;pointer-events:none;padding:5px 8px 6px;border-radius:10px;border:1px solid #d0452f;background:linear-gradient(#2a0f0af0,#120806f0);box-shadow:0 4px 14px #000a;font-size:11.5px;line-height:1.3}
+#mx-raidhud .rh-top{display:flex;gap:8px;align-items:center;justify-content:space-between}#mx-raidhud .rh-top b{color:#ff9d84}
+#mx-raidhud .rh-turn{font-weight:800;color:#ffd36a}#mx-raidhud .rh-ph{color:#8fd0ff;font-weight:700}
+#mx-raidhud .rh-mid{display:flex;gap:8px;align-items:center;margin:3px 0}
+#mx-raidhud .rh-gauge{position:relative;flex:1;height:15px;border-radius:8px;background:#000a;border:1px solid #7a6226;overflow:hidden}
+#mx-raidhud .rh-gauge i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#3d8fd0,#8fd0ff);transition:width .4s}
+#mx-raidhud .rh-gauge.full i{background:linear-gradient(90deg,#f0b24a,#fff1b0);animation:rhfull .6s ease-in-out infinite alternate}
+#mx-raidhud .rh-gauge em{position:absolute;inset:0;text-align:center;font-style:normal;font-size:10px;line-height:15px;color:#fff;text-shadow:0 1px 2px #000}
+#mx-raidhud .rh-dmg{font-weight:900;color:#ffd36a;font-size:13px;white-space:nowrap}
+#mx-raidhud .rh-bot{font-size:10.5px;opacity:.85}#mx-raidhud .rh-bot.warn{color:#ff9d84;opacity:1;font-weight:700}
+@keyframes rhfull{to{filter:brightness(1.5)}}
+#mx-raidbn{position:fixed;left:10px;right:10px;top:calc(104px + env(safe-area-inset-top,0px));z-index:76;display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;border:1px solid #d0452f;background:linear-gradient(#34100af2,#150806f2);color:#f4ecd0;box-shadow:0 6px 22px #000c;animation:qbin .5s cubic-bezier(.2,.9,.2,1) both}
+#mx-raidbn b{color:#ffb39e;font-size:15px}#mx-raidbn span{font-size:12.5px}#mx-raidbn.out{animation:qbout .6s ease-in both}
+#mx-escaton{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;pointer-events:none;background:radial-gradient(circle,#ff3b2faa 0,#2a0000dd 70%);animation:esin .35s ease-out both}
+#mx-escaton.broke{background:radial-gradient(circle,#8fd0ffaa 0,#06122add 70%)}
+#mx-escaton b{font-size:26px;letter-spacing:2px;color:#fff;text-shadow:0 0 18px #ff3b2f,0 2px 6px #000}#mx-escaton.broke b{text-shadow:0 0 18px #8fd0ff,0 2px 6px #000}
+#mx-escaton span{font-size:14px;font-weight:700;color:#ffe9a8;text-shadow:0 1px 4px #000}#mx-escaton.out{animation:qbout .6s ease-in both}
+@keyframes esin{from{opacity:0;transform:scale(1.25)}to{opacity:1;transform:none}}
+body.mx-shake{animation:rvshake .11s linear infinite}
+.mx-dbl{position:absolute;left:2px;top:2px;z-index:6;font-style:normal;font-size:10px;font-weight:800;color:#e9b6ff;background:#2a0a3acc;border:1px solid #c04bff;border-radius:8px;padding:0 4px;pointer-events:none}
+.mx-raid-tile{grid-column:1/-1;border-color:#d0452f!important;background:linear-gradient(110deg,#3a120c,#171d11)!important}
 .mx-qlist{display:flex;flex-direction:column;gap:9px;margin:10px 0}
 #mhx .mx-quest{position:relative;display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:12px;border-radius:12px;border:1px solid #7a6226;background:linear-gradient(#1c2616,#10150c)}
 #mhx .mx-quest>b{font-size:28px;width:40px;text-align:center;font-weight:400}
@@ -1964,9 +2267,9 @@ const API = {
   getDeck() { return S.deck.slice(); },
   startBattle
 };
-let lastLevel = CONFIG.battle.defaultLevel, CHAL = null, QUEST = null;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
+let lastLevel = CONFIG.battle.defaultLevel, CHAL = null, QUEST = null, RAID_ON = false;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
 function startBattle(lv, chal) {
-  CHAL = chal || null; QUEST = null;
+  CHAL = chal || null; QUEST = null; RAID_ON = false;
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
   if (lv && CONFIG.battle.levels[lv]) lastLevel = lv;
   closeModal(); API.hide();
@@ -1981,6 +2284,7 @@ function hookGame() {
       const mk = function () {
         const base = _mk.apply(this, arguments), n = calls++;
         if (n === 0 && CONFIG.applyDeckToGame && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
+        if (n === 1 && RAID_ON) return ['apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt'];
         if (n === 1 && QUEST && typeof window.shuffle === 'function') return window.shuffle(questDeck(QUEST));   // ฝั่งศัตรู = เด็คประจำด่าน
         if (n === 1 && CHAL && CHAL.deck && typeof window.shuffle === 'function') return window.shuffle(CHAL.deck.slice());   // ฝั่ง AI ใช้เด็คของเพื่อน
         return base;
@@ -2014,14 +2318,14 @@ function hookBattle() {
       try {
         const g = curG();
         if (g && g.p) {
-          g._mxLv = QUEST ? QUEST.ai : (CHAL ? 'friend' : lastLevel); g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0;
+          g._mxLv = RAID_ON ? 'raid' : QUEST ? QUEST.ai : (CHAL ? 'friend' : lastLevel); g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
           /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
-          if (!CHAL && !QUEST) {
+          if (!CHAL && !QUEST && !RAID_ON) {
             const P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, lastLevel));
             const fix = k => aiAllowed(k, lastLevel) ? k : ok[Math.floor(Math.random() * ok.length)];
             if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
           }
-          if (QUEST) questSetup(g, QUEST); else clearQuestBanner();
+          if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else clearQuestBanner();
           if (typeof window.render === 'function') window.render();
         }
         clearReward();
@@ -2058,11 +2362,42 @@ function hookBattle() {
       };
       wrappedAttack.__mhDaily = 1; window[name] = wrappedAttack;
     });
+    /* ===== เรดบอส: บอสเล่นแทน AI · วัดดาเมจ/จุดอ่อน/เกจเบรก · ฮีลล้าง Dragonblight · ไอคอนสถานะ ===== */
+    const _aiT = window.aiTurn;
+    if (typeof _aiT === 'function' && !_aiT.__mhRaid) {
+      const w = function () { const g = curG(); if (g && g._mxRaid && g.raid && !g.over) return raidBossTurn(g); return _aiT.apply(this, arguments); };
+      w.__mhRaid = 1; window.aiTurn = w;
+    }
+    const _apl = window.attackPlayer;
+    if (typeof _apl === 'function' && !_apl.__mhRaid) {
+      const w = function (u) {
+        const g = curG();
+        if (!(g && g._mxRaid && g.raid && !g.over)) return _apl.apply(this, arguments);
+        const E = g.p[1], hp0 = E.hp, r = _apl.apply(this, arguments);
+        try { raidAfterHit(g, u, hp0 - E.hp); } catch (e) { console.warn('[MHUI] raid hit', e); }
+        return r;
+      };
+      w.__mhRaid = 1; window.attackPlayer = w;
+    }
+    const _he = window.applyHealEffect;
+    if (typeof _he === 'function' && !_he.__mhRaid) {
+      const w = function (u) { try { const g = curG(); if (g && g._mxRaid && u && u.__dbl) raidCleanse(u); } catch (e) {} return _he.apply(this, arguments); };
+      w.__mhRaid = 1; window.applyHealEffect = w;
+    }
+    const _rdr = window.render;
+    if (typeof _rdr === 'function' && !_rdr.__mhRaid) {
+      const w = function () { const r = _rdr.apply(this, arguments); try { raidBadges(); } catch (e) {} return r; };
+      w.__mhRaid = 1; window.render = w;
+    }
   } catch (e) { console.warn('[MHUI] battle hook skipped', e); }
 
   /* ปุ่มยอมแพ้ + หน้ายืนยัน */
   const sb = document.createElement('button'); sb.id = 'mx-sur-btn'; sb.textContent = '🏳 ยอมแพ้';
-  sb.style.cssText = CONFIG.battle.surrenderBtnCss; sb.onclick = () => { surDlg.classList.add('on'); };
+  sb.style.cssText = CONFIG.battle.surrenderBtnCss; sb.onclick = () => {
+    const g = curG(), pp = surDlg.querySelector('p'); if (pp && !surDlg._p0) surDlg._p0 = pp.innerHTML;
+    if (pp) pp.innerHTML = (g && g._mxRaid) ? 'ถ้ายอมแพ้ตอนนี้ การล่าจะจบทันที<br><b>ดาเมจที่ทำได้ถึงตอนนี้จะนับเป็นคะแนน</b>' : surDlg._p0;
+    surDlg.classList.add('on');
+  };
   document.body.appendChild(sb);
   const surDlg = document.createElement('div'); surDlg.id = 'mx-sur';
   surDlg.innerHTML = `<div class="mx-sur-box"><h3>🏳 ยอมแพ้?</h3>
@@ -2114,11 +2449,13 @@ function hookBattle() {
     let needEnd = false; const eb = document.getElementById('end');
     if (inBattle && g.cur === 0 && eb && !eb.disabled) { const r = eb.getBoundingClientRect(); needEnd = r.width === 0 || r.bottom > window.innerHeight - 2 || r.top < 0 || r.right > window.innerWidth + 1; }
     endFab.style.display = needEnd ? 'block' : 'none';
+    try { raidHud(g); } catch (e) {}
     if (g && g.p && g.over && !g._mxDone) { g._mxDone = true; showReward(g._mxSurrenderBy ? (g._mxSurrenderBy === (AUTH.user&&AUTH.user.uid) ? 'surrender' : 'win') : (g.p[0].hp <= 0 ? 'lose' : 'win'), g); }
   }, 250);
 }
 function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
 function showReward(res, g) {
+  if (g._mxRaid) { raidFinish(res, g); return; }
   if (g._mxQuest) { showQuestReward(res, g); return; }
   recordDailyBattle(res, g);
   const B = CONFIG.battle, isFriend = g._mxLv === 'friend';
