@@ -1097,7 +1097,6 @@ function lobbyHTML() {
     </div>
     <div class="mx-tiles">
       <button class="mx-navtile mx-daily-tile" data-act="nav" data-p="daily"><b>🎁</b>ล็อกอิน & ภารกิจรายวัน</button>
-      <button class="mx-navtile mx-raid-tile" data-act="nav" data-p="raid"><b>🐉</b>เรดบอส (Elder Dragon Raid)</button>
       ${[['deck', '🃏', 'จัดเด็ค'], ['gacha', '✨', 'สุ่มกาชา'], ['shop', '🛒', 'ร้านค้า'], ['collection', '📖', 'คลังมอนสเตอร์'], ['combos', '🔗', 'คอมโบ']].map(t => `<button class="mx-navtile" data-act="nav" data-p="${t[0]}">${t[0] === 'deck' && anyNewCard() ? '<u class="mx-dot"></u>' : ''}<b>${t[1]}</b>${t[2]}</button>`).join('')}
     </div>
   </div>`;
