@@ -42,9 +42,9 @@ const CONFIG = {
     //  aiMax = ระดับยูนิตสูงสุดที่ AI ลงได้ (เลือด/Cost ของ AI เท่าผู้เล่น ไม่ปรับ)
     //  win/lose = รางวัลเมื่อชนะ/แพ้ (แพ้ได้น้อยกว่าชนะ) · ยอมแพ้ = surrender (ไม่ได้อะไรเลย)
     levels: {
-      easy:   { name: 'ง่าย',    icon: '🌱', desc: 'AI ลงยูนิตได้ถึงระดับ Epic เท่านั้น',          aiMax: 'epic',     win: { gold: 250, gems: 130 }, lose: { gold: 60, gems: 30 } },
-      normal: { name: 'ปานกลาง', icon: '⚔',  desc: 'AI เริ่มลงยูนิตระดับ Apex ได้',                 aiMax: 'apex',     win: { gold: 550, gems: 280 }, lose: { gold: 100, gems: 50 } },
-      hard:   { name: 'ยาก',     icon: '🔥', desc: 'AI ลงยูนิตระดับสูงสุด (Disaster) ได้',          aiMax: 'disaster', win: { gold: 1000, gems: 500 }, lose: { gold: 150, gems: 75 } }
+      easy:   { name: 'ง่าย',    icon: '🌱', desc: 'AI ลงยูนิตได้ถึงระดับ Epic เท่านั้น',          aiMax: 'epic',     win: { gold: 225, gems: 115 }, lose: { gold: 50, gems: 25 } },
+      normal: { name: 'ปานกลาง', icon: '⚔',  desc: 'AI เริ่มลงยูนิตระดับ Apex ได้',                 aiMax: 'apex',     win: { gold: 500, gems: 250 }, lose: { gold: 90, gems: 45 } },
+      hard:   { name: 'ยาก',     icon: '🔥', desc: 'AI ลงยูนิตระดับสูงสุด (Disaster) ได้',          aiMax: 'disaster', win: { gold: 900, gems: 450 }, lose: { gold: 135, gems: 65 } }
     },
     friend: { win: { gold: 400, gems: 200 }, lose: { gold: 100, gems: 50 } },   // ท้าสู้เด็คเพื่อนแบบ AI คุม
     liveFriend: { win: { gold: 600, gems: 300 }, lose: { gold: 200, gems: 100 }, dailyLimit: 3 }, // PvP จริง: รับรางวัลได้ 3 เกม/วัน
@@ -577,23 +577,23 @@ function autoBuildHTML() {
    first = รางวัลผ่านด่านครั้งแรก (gems/tickets/gold/card) · win/lose = รางวัลเมื่อเล่นซ้ำ
    ===================================================================== */
 const QUESTS = [
-  { id: 1, stars: 1, icon: '🌲', name: 'บุกป่าเริ่มต้น', en: 'Ancient Forest', boss: 'anj', bossAtk: 1.3, bossHp: 2.5, field: 'for', ai: 'easy', hp: 500,
+  { id: 1, stars: 1, icon: '🌲', name: 'บุกป่าเริ่มต้น', en: 'Ancient Forest', boss: 'anj', bossAtk: .85, bossHp: 1.35, field: 'for', ai: 'easy', hp: 500,
     desc: 'ป่าหนาทึบที่นักล่ามือใหม่ทุกคนต้องผ่าน — Anjanath บุกมากลางสนามตั้งแต่ต้นเกม',
     deck: 'apt:3,jag:3,ves:2,bnh:2,kon:2,alt:2,gaj:2,bul:3,gjag:3,kulu:3,gizu:2,ggi:1,pao:1,bar:1,pot:3,fb:2,dpow:2,sbb:2,mpot:1',
     first: { gems: 300, tickets: 2 }, win: { gold: 120, gems: 40 }, lose: { gold: 30, gems: 10 } },
-  { id: 2, stars: 2, icon: '☠', name: 'หนองน้ำพิษ', en: 'Poison Swamp', boss: 'puk', bossAtk: 1.4, bossHp: 2.6, field: 'ffr', ai: 'normal', hp: 500,
+  { id: 2, stars: 2, icon: '☠', name: 'หนองน้ำพิษ', en: 'Poison Swamp', boss: 'puk', bossAtk: .95, bossHp: 1.5, field: 'ffr', ai: 'normal', hp: 500,
     desc: 'หนองน้ำชื้นแฉะที่เต็มไปด้วยพิษ — Pukei-Pukei และฝูงสัตว์พิษรอคุณอยู่',
     deck: 'iop:3,ves:2,gen:2,bnh:2,zam:2,puk:2,nsp:2,ggi:2,som:2,rlu:2,tet:2,odo:1,tgx:1,bul:2,gjag:3,pot:2,fb:3,sbb:3,dpow:1,mpot:1',
     first: { gems: 500 }, win: { gold: 250, gems: 80 }, lose: { gold: 50, gems: 15 } },
-  { id: 3, stars: 3, icon: '❄', name: 'ทุ่งน้ำแข็งยะเยือก', en: 'Hoarfrost Reach', boss: 'vkh', bossAtk: .9, bossHp: 1.3, field: 'hfr', ai: 'normal', hp: 500,
+  { id: 3, stars: 3, icon: '❄', name: 'ทุ่งน้ำแข็งยะเยือก', en: 'Hoarfrost Reach', boss: 'vkh', bossAtk: .8, bossHp: 1.05, field: 'hfr', ai: 'normal', hp: 500,
     desc: 'ทุ่งหิมะที่เย็นยะเยือก — Velkhana ราชินีน้ำแข็งครองสนามนี้',
     deck: 'apt:2,kon:2,gaj:2,bul:2,gjag:2,gizu:2,pao:2,nsp:2,rlu:2,tet:2,gos:3,gam:2,miz:2,nar:1,tgx:1,odo:1,pot:3,mpot:2,fb:2,apow:1,dpow:1,sbb:1',
     first: { gems: 800, tickets: 5 }, win: { gold: 400, gems: 120 }, lose: { gold: 80, gems: 20 } },
-  { id: 4, stars: 4, icon: '🌋', name: 'ภูเขาไฟเดือด', en: 'Lava Caverns', boss: 'teo', bossAtk: 1, bossHp: 1.4, field: 'lvc', ai: 'hard', hp: 500,
+  { id: 4, stars: 4, icon: '🌋', name: 'ภูเขาไฟเดือด', en: 'Lava Caverns', boss: 'teo', bossAtk: .85, bossHp: 1.15, field: 'lvc', ai: 'normal', hp: 500,
     desc: 'ลาวาไหลทะลักทั่วถ้ำ — Teostra จอมเพลิงรอเผาทุกอย่างให้มอด',
     deck: 'anj:3,rtn:2,rat:3,gla:2,bas:2,ser:1,bzl:1,odo:1,tgx:1,lun:1,bul:2,jag:2,kon:2,apt:2,zam:2,gjag:3,pot:2,mpot:3,fb:2,dpow:2,sbb:1',
     first: { gems: 1000 }, win: { gold: 600, gems: 180 }, lose: { gold: 100, gems: 30 } },
-  { id: 5, stars: 5, icon: '☄', name: 'เขตแดนหายนะ', en: "Elder's Recess", boss: 'fat', bossAtk: .85, bossHp: 1, field: 'elr', ai: 'hard', hp: 500,
+  { id: 5, stars: 5, icon: '☄', name: 'เขตแดนหายนะ', en: "Elder's Recess", boss: 'fat', bossAtk: .8, bossHp: .9, field: 'elr', ai: 'hard', hp: 500,
     desc: 'ดินแดนที่ราชามังกรเก่าแก่ครอบครอง — Fatalis จอมหายนะตื่นขึ้นแล้ว',
     deck: 'rat:3,gla:2,bzl:2,gos:2,gam:2,miz:2,tgx:2,odo:2,ser:2,nar:2,lun:1,teo:1,kir:1,ner:1,kus:1,bul:2,gjag:2,mpot:3,dpow:2,apow:2,sbb:2,wst:1',
     first: { gems: 2000, tickets: 10 }, win: { gold: 900, gems: 250 }, lose: { gold: 150, gems: 40 } }
@@ -1282,14 +1282,50 @@ function gfInit() {
    วิธีกันกระทบบัญชี: ตอนเริ่มทดลองสลับ S ไปใช้ "สำเนาลึก" ชั่วคราว (ข้อมูลจริงเก็บไว้ใน SBX.real ไม่ถูกแตะ) · save()/ส่งคลาวด์ถูกปิดตลอดการทดลอง ·
    ข้ามรางวัล/สถิติ/ความสำเร็จ/คะแนนอันดับ/ประวัติทุกทาง · ออกแล้วทิ้งสำเนา คืน S เดิมทั้งก้อน
    ===================================================================== */
-const SBX = { on: false, armed: false, real: null, clone: null, deck: [], opp: 'dummy', toSetup: false, ultBusy: false, panel: null, fab: null, tab: 'all' };
+const SBX = { on: false, armed: false, real: null, clone: null, deck: [], opp: 'dummy', toSetup: false, ultBusy: false, panel: null, fab: null, tab: 'all', tabKind: 'all', tabState: 'all' };
 function sbxOn() { try { return !!SBX.on; } catch (e) { return false; } }          // ใช้ได้แม้ถูกเรียกก่อนประกาศ SBX
 const SBX_OPPS = [
-  { id: 'dummy', icon: '🎯', name: 'หุ่นซ้อม', desc: 'ยืนเฉย ไม่โต้กลับ HP ฟื้นเต็มทุกเทิร์น (3 ตัว ลองเอฟเฟกต์ AOE)' },
-  { id: 'mon', icon: '🐗', name: 'มอนสเตอร์ทั่วไป', desc: 'AI ปกติระดับกลาง เด็คสุ่ม — ดูคอมโบเวลาถูกโต้กลับ' },
-  { id: 'ala', icon: '🌈', name: 'Alatreon (เรดบอส)', desc: 'บอสเรดเต็มระบบ 3 เฟสธาตุ + Escaton Judgment ไม่จำกัด 12 เทิร์น' },
-  { id: 'fat', icon: '🔥', name: 'Fatalis (เรดบอส)', desc: 'บอสเรดเต็มระบบ 3 เฟส + Head Break ไม่จำกัด 12 เทิร์น' }
+  { id: 'dummy', card: 'apt', icon: '🎯', name: 'หุ่นซ้อม', desc: 'เป้าหมาย 3 ตัว ไม่โจมตีกลับ และฟื้น HP เต็มทุกเทิร์น เหมาะลองดาเมจ/ฮีล/AOE' },
+  { id: 'mon', card: 'anj', icon: '🐗', name: 'มอนสเตอร์ทั่วไป', desc: 'คู่ซ้อม AI ระดับกลาง ใช้ดูการเล่นการ์ดและการโต้กลับ' },
+  { id: 'ala', card: 'ala', icon: '🌈', name: 'Alatreon (เรดบอส)', desc: 'มังกรโบราณระดับภัยพิบัติ ใช้ธาตุทั้ง 5 และเปลี่ยนเฟสตามการต่อสู้' },
+  { id: 'fat', card: 'fat', icon: '🔥', name: 'Fatalis (เรดบอส)', desc: 'มังกรดำในตำนาน บอสสายไฟที่สะสมพลังแล้วปล่อยเพลิงโจมตีทั้งสนาม' }
 ];
+const SBX_PRESETS = {
+  combo: { name: 'เด็คทดลองคอมโบ', opp: 'mon', cards: ['alt','bnh','ves','gen','iop','ggi','puk','odo','som','rlu','tet','qur','pot','mpot','dpow','apow','fb','sbb','hfr','ffr'] },
+  fast: { name: 'เด็คลงบอร์ดไว', opp: 'dummy', cards: ['apt','apt','apt','jag','jag','jag','alt','alt','alt','gaj','gaj','ves','ves','bnh','bnh','gjag','gizu','kulu','pot','fb'] },
+  boss: { name: 'เด็คสู้บอส', opp: 'fat', cards: ['teo','lun','vkh','kus','kir','ner','val','mal','fat','ala','gog','sha','dal','gai','mpot','xpot','apow','dpow','pot','sbb'] }
+};
+const SBX_GLOSSARY = {
+  alt: 'แมลงตัวเล็กที่เก็บสะสมพืช · เมื่อล้มจะช่วยเพิ่ม AP',
+  apt: 'สัตว์กินพืชขนาดใหญ่ มักอยู่รวมฝูง · ช่วยเสริมพลังป้องกันทีม',
+  bnh: 'แมลง Neopteron ที่โจมตีด้วยสถานะอัมพาต · ลด DEF ศัตรูเมื่อเข้ามา',
+  gaj: 'ปลานักล่าที่อาศัยในน้ำ · ฉวยโจมตีศัตรูที่ติดไฟฟ้า',
+  gen: 'มอนสเตอร์ Bird Wyvern ขนาดเล็ก · ช่วยเพิ่มโอกาสคอมโบอัมพาต',
+  jag: 'สัตว์นักล่าที่ออกล่าเป็นฝูง · ช่วยโจมตีซ้ำเมื่อเพื่อนบุก',
+  ala: 'มังกรโบราณระดับภัยพิบัติ ใช้พลังธาตุทั้ง 5 และปรับธาตุตามศัตรู',
+  fat: 'มังกรดำโบราณในตำนาน ใช้เพลิงรุนแรงโจมตีศัตรูทั่วสนาม'
+};
+function sbxThumbHTML(k) {
+  const c = CARDS[k]; if (!c) return '<span class="sbx-thumb-fallback">?</span>';
+  const ico = c.k === 'm' ? (EL_ICON[(c.el || [])[0]] || '🐾') : c.k === 'i' ? '🧪' : '🌍';
+  if (c.art) return `<span class="sbx-thumb">${cardHTML(k)}<i class="sbx-thumb-icon">${ico}</i></span>`;
+  return `<span class="sbx-thumb-fallback">${ico}</span>`;
+}
+function sbxShortDesc(k) {
+  const c = CARDS[k]; if (!c) return '';
+  if (SBX_GLOSSARY[k]) return SBX_GLOSSARY[k];
+  const race = c.ty ? (RACE_NAME[c.ty] || c.ty) : (c.k === 'i' ? 'ไอเทม' : c.k === 'f' ? 'สถานที่' : 'ยูนิต');
+  const element = (c.el || []).slice(0,2).map(e => EL_NAME[e] || e).join('/');
+  const parts = String(c.d || '').split('·').map(x => x.trim()).filter(Boolean);
+  if (/^(Common|Rare|Epic|Apex|Disaster)$/i.test(parts[0] || '')) parts.shift();
+  const effect = (parts.length >= 3 ? parts.slice(2).join(' · ') : parts.slice(1).join(' · ')).replace(/^พาสซีฟ[:：]?\s*/,'').trim();
+  let shortEffect = effect; if (shortEffect.length > 58) shortEffect = shortEffect.slice(0,55) + '…';
+  return [race, element, shortEffect].filter(Boolean).join(' · ') || (c.k === 'm' ? 'มอนสเตอร์สำหรับจัดเด็คและทดลองเอฟเฟกต์' : c.k === 'i' ? 'ไอเทมใช้ครั้งเดียว' : 'การ์ดสถานที่เปลี่ยนกติกาสนาม');
+}
+function sbxDeckPreviewHTML() {
+  if (!SBX.deck.length) return '<div class="sbx-deck-empty">ยังไม่มีการ์ดในเด็ค · เลือกเด็คตัวอย่างหรือเพิ่มการ์ดจากรายการด้านล่าง</div>';
+  return `<div class="sbx-deck-preview">${SBX.deck.map((k,i) => `<span class="sbx-deck-chip" title="${esc(CARDS[k].n)}">${sbxThumbHTML(k)}<small>${esc(CARDS[k].n)}</small></span>`).join('')}</div>`;
+}
 function sbxEnter() {
   if (SBX.on) return;
   SBX.real = S; S = JSON.parse(JSON.stringify(S)); SBX.clone = S; SBX.on = true;   // ทุกการเปลี่ยนแปลงเกิดบนสำเนานี้เท่านั้น
@@ -1317,17 +1353,20 @@ function sbxPadDeck() { let d = SBX.deck.slice(); const base = d.slice(); while 
 function sbxRowHTML(k, act, extra) {
   const c = CARDS[k], lock = !(SBX.real || S).owned[k];
   const kind = c.k === 'm' ? 'ยูนิต' : c.k === 'i' ? 'ไอเทม' : 'สถานที่';
-  return `<div class="sbx-row ${extra || ''}" data-k="${k}" data-kind="${c.k}" data-lock="${lock ? 1 : 0}" data-nm="${esc((c.n + ' ' + k).toLowerCase())}"><span class="n">${lock ? '🔒 ' : ''}${esc(c.n)}</span><small>${kind} · 💎${c.cost} · ${esc(RAR_LABEL[groupOf(c)] || '')}</small>${act}</div>`;
+  return `<div class="sbx-row ${extra || ''}" data-k="${k}" data-kind="${c.k}" data-lock="${lock ? 1 : 0}" data-nm="${esc((c.n + ' ' + k).toLowerCase())}">${sbxThumbHTML(k)}<div class="sbx-main"><span class="n">${lock ? '🔒 ' : ''}${esc(c.n)}</span><small class="sbx-desc">${esc(sbxShortDesc(k))}</small><small class="sbx-meta">${kind} · 💎${c.cost} · ${esc(RAR_LABEL[groupOf(c)] || '')}</small></div>${act}</div>`;
 }
 function sbxHTML() {
   const rows = sbxKeys().map(k => sbxRowHTML(k, `<button data-act="sbxDel" data-k="${k}">−</button><b class="sbx-n" data-k="${k}">${sbxCount(k)}</b><button data-act="sbxAdd" data-k="${k}">＋</button>`, sbxCount(k) ? 'has' : '')).join('');
   return `<div id="sbx-root"><div class="mx-mh"><h3>🧪 ทดลองการ์ด / เอฟเฟกต์ <small>Sandbox</small></h3><button class="mx-x" data-act="sbxClose">✕</button></div>
-    <div class="sbx-note">🛡 <b>พื้นที่ทดลองแยกจากไอดีหลัก</b> — ไม่หัก/เพิ่มเพชร ชิ้นส่วน การ์ดในคลัง เด็คที่บันทึก ความสำเร็จ ฉายา คะแนนอันดับ หรือประวัติการเล่น · ไม่มีรางวัล · ไม่นับแพ้ชนะ · ตัวคุณฟื้น HP เองไม่มีวันตาย</div>
+    <p class="sbx-intro">โหมดนี้ใช้ทดลองการ์ดและดูเอฟเฟกต์ได้อย่างอิสระ เลือกคู่ซ้อม จัดเด็ค แล้วลองเล่นได้ทันที</p>
+    <div class="sbx-note">🛡 <b>แยกขาดจากไอดีหลัก</b> — ไม่เปลี่ยนคลังการ์ด เด็คที่บันทึก เพชร เหรียญ ความสำเร็จ หรือประวัติการเล่น · ไม่มีรางวัลและไม่มีผลแพ้ชนะ</div>
     <h4 class="sbx-h">1) เลือกคู่ซ้อม / บอส</h4>
-    <div class="sbx-opps">${SBX_OPPS.map(o => `<button class="sbx-opp ${SBX.opp === o.id ? 'on' : ''}" data-act="sbxOpp" data-o="${o.id}">${o.icon} ${esc(o.name)}<small>${esc(o.desc)}</small></button>`).join('')}</div>
-    <h4 class="sbx-h">2) เด็คทดลอง <span id="sbx-total">${SBX.deck.length}</span> ใบ <small style="opacity:.7">(การ์ดไหนก็ได้ รวม 🔒 ที่ยังไม่ปลดล็อก · ใส่ซ้ำได้ · ไม่ครบจะวนซ้ำให้อัตโนมัติ)</small></h4>
-    <div class="mx-row"><button class="mx-btn alt" data-act="sbxRand">🎲 สุ่ม 20 ใบ</button><button class="mx-btn alt" data-act="sbxMine">📋 ใช้เด็คของฉัน</button><button class="mx-btn red" data-act="sbxClear">🧹 ล้าง</button></div>
-    <div class="sbx-filters">${[['all', 'ทั้งหมด'], ['m', 'ยูนิต'], ['i', 'ไอเทม'], ['f', 'สถานที่'], ['lock', '🔒 ยังไม่ปลดล็อก'], ['sel', 'ที่เลือกไว้']].map(f => `<button class="mx-pchip ${SBX.tab === f[0] ? 'on' : ''}" data-act="sbxTab" data-f="${f[0]}">${f[1]}</button>`).join('')}</div>
+    <div class="sbx-opps">${SBX_OPPS.map(o => `<button class="sbx-opp ${SBX.opp === o.id ? 'on' : ''}" data-act="sbxOpp" data-o="${o.id}">${sbxThumbHTML(o.card)}<span class="sbx-opp-text"><b>${o.icon} ${esc(o.name)}</b><small>${esc(o.desc)}</small></span></button>`).join('')}</div>
+    <h4 class="sbx-h">2) เด็คทดลอง <span id="sbx-total">${SBX.deck.length}</span> ใบ <small>(เลือกได้สูงสุด 60 ใบ · การ์ดล็อกก็ทดลองได้ · เด็คสั้นจะวนซ้ำให้อัตโนมัติ)</small></h4>
+    <div class="sbx-preset-title">เด็คตัวอย่างพร้อมลอง</div><div class="sbx-presets"><button data-act="sbxPreset" data-p="combo">🔗 ทดลองคอมโบ</button><button data-act="sbxPreset" data-p="fast">⚡ ลงบอร์ดไว</button><button data-act="sbxPreset" data-p="boss">🐉 สู้บอส</button></div>
+    <div class="sbx-row-actions"><button class="mx-btn alt" data-act="sbxRand">🎲 สุ่ม 20 ใบ</button><button class="mx-btn alt" data-act="sbxMine">📋 ใช้เด็คของฉัน</button><button class="mx-btn red" data-act="sbxClear">🧹 ล้าง</button></div>
+    <div class="sbx-deck-label">การ์ดในเด็คทดลอง</div><div id="sbx-deck-preview">${sbxDeckPreviewHTML()}</div>
+    <div class="sbx-filters"><div class="sbx-filter-group"><span class="sbx-filter-label">ชนิดการ์ด</span>${[['all', 'ทั้งหมด'], ['m', 'ยูนิต'], ['i', 'ไอเทม'], ['f', 'สถานที่']].map(f => `<button class="mx-pchip ${SBX.tabKind === f[0] ? 'on' : ''}" data-act="sbxTab" data-f="kind:${f[0]}">${f[1]}</button>`).join('')}</div><div class="sbx-filter-group"><span class="sbx-filter-label">สถานะ</span>${[['all', 'ทุกสถานะ'], ['lock', '🔒 ยังไม่ปลดล็อก'], ['sel', 'ที่เลือกไว้']].map(f => `<button class="mx-pchip ${SBX.tabState === f[0] ? 'on' : ''}" data-act="sbxTab" data-f="state:${f[0]}">${f[1]}</button>`).join('')}</div></div>
     <input id="sbx-q" class="sbx-q" type="search" placeholder="ค้นหาชื่อการ์ด…" autocomplete="off">
     <div class="sbx-list" id="sbx-list">${rows}</div>
     <div class="mx-row"><button class="mx-btn alt" data-act="sbxClose">‹ กลับ</button><button class="mx-btn" data-act="sbxStart">🧪 เริ่มทดลอง</button></div></div>`;
@@ -1335,10 +1374,11 @@ function sbxHTML() {
 function sbxApplyFilter() {                                   // กรองรายการ (ทั้งในหน้าเลือกเด็คและแผงจั่วการ์ด) แบบไม่สร้าง DOM ใหม่
   document.querySelectorAll('.sbx-list').forEach(list => {
     const qEl = list.id === 'sbx-list' ? document.getElementById('sbx-q') : document.getElementById('sbx-q2');
-    const q = ((qEl && qEl.value) || '').trim().toLowerCase(), tab = list.id === 'sbx-list' ? SBX.tab : 'all';
+    const q = ((qEl && qEl.value) || '').trim().toLowerCase();
     list.querySelectorAll('.sbx-row').forEach(r => {
       const k = r.dataset.k;
-      const ok = (tab === 'all' || (tab === 'lock' ? r.dataset.lock === '1' : tab === 'sel' ? sbxCount(k) > 0 : r.dataset.kind === tab)) && (!q || r.dataset.nm.indexOf(q) >= 0);
+      const kind = list.id === 'sbx-list' ? SBX.tabKind : 'all', state = list.id === 'sbx-list' ? SBX.tabState : 'all';
+      const ok = (kind === 'all' || r.dataset.kind === kind) && (state === 'all' || (state === 'lock' ? r.dataset.lock === '1' : state === 'sel' ? sbxCount(k) > 0 : true)) && (!q || r.dataset.nm.indexOf(q) >= 0);
       r.style.display = ok ? '' : 'none';
     });
   });
@@ -1347,12 +1387,18 @@ function sbxSetCount(k) {
   const el = document.querySelector('.sbx-n[data-k="' + k + '"]'); if (el) { el.textContent = sbxCount(k); el.closest('.sbx-row').classList.toggle('has', sbxCount(k) > 0); }
   const t = document.getElementById('sbx-total'); if (t) t.textContent = SBX.deck.length;
 }
-function sbxAdd(k) { if (!CARDS[k]) return; if (SBX.deck.length >= 60) { toast('เด็คทดลองเต็ม 60 ใบ'); return; } if (sbxCount(k) >= 5) { toast('ใส่ซ้ำได้สูงสุด 5 ใบ'); return; } SBX.deck.push(k); sbxSetCount(k); }
-function sbxDel(k) { const i = SBX.deck.lastIndexOf(k); if (i >= 0) { SBX.deck.splice(i, 1); sbxSetCount(k); } }
-function sbxRefreshAll() { document.querySelectorAll('#sbx-list .sbx-row').forEach(r => sbxSetCount(r.dataset.k)); const t = document.getElementById('sbx-total'); if (t) t.textContent = SBX.deck.length; sbxApplyFilter(); }
+function sbxUpdateDeckPreview() { const preview = document.getElementById('sbx-deck-preview'); if (preview) preview.innerHTML = sbxDeckPreviewHTML(); }
+function sbxAdd(k) { if (!CARDS[k]) return; if (SBX.deck.length >= 60) { toast('เด็คทดลองเต็ม 60 ใบ'); return; } if (sbxCount(k) >= 5) { toast('ใส่ซ้ำได้สูงสุด 5 ใบ'); return; } SBX.deck.push(k); sbxSetCount(k); sbxUpdateDeckPreview(); }
+function sbxDel(k) { const i = SBX.deck.lastIndexOf(k); if (i >= 0) { SBX.deck.splice(i, 1); sbxSetCount(k); sbxUpdateDeckPreview(); } }
+function sbxRefreshAll() { document.querySelectorAll('#sbx-list .sbx-row').forEach(r => sbxSetCount(r.dataset.k)); const t = document.getElementById('sbx-total'); if (t) t.textContent = SBX.deck.length; sbxUpdateDeckPreview(); sbxApplyFilter(); }
 function sbxRand() {
-  const ks = sbxKeys(), d = []; while (d.length < 20) { const k = ks[Math.floor(Math.random() * ks.length)]; if (d.filter(x => x === k).length < 2) d.push(k); }
+  const ks = sbxKeys(), d = []; while (d.length < 20 && ks.length) { const k = ks[Math.floor(Math.random() * ks.length)]; if (d.filter(x => x === k).length < 2) d.push(k); }
   SBX.deck = d; sbxRefreshAll();
+}
+function sbxPreset(id) {
+  const p = SBX_PRESETS[id]; if (!p) return;
+  SBX.deck = p.cards.filter(k => CARDS[k]).slice(0,60); SBX.opp = p.opp;
+  toast('เริ่มทดลองด้วย ' + p.name); sbxStart();
 }
 function sbxMine() { SBX.deck = (SBX.real || S).deck.filter(k => CARDS[k]).slice(0, 60); sbxRefreshAll(); toast(SBX.deck.length ? 'คัดลอกเด็คของคุณมาเป็นเด็คทดลอง (ต้นฉบับไม่ถูกแก้)' : 'เด็คของคุณยังว่างอยู่'); }
 function sbxOpen() { openModal(sbxHTML()); }
@@ -1416,8 +1462,9 @@ function sbxBuildPanel(g) {
   const btn = (t, txt, v) => `<button data-t="${t}"${v != null ? ` data-v="${v}"` : ''}>${txt}</button>`;
   const draw = sbxKeys().map(k => sbxRowHTML(k, `<button data-t="draw" data-k="${k}">จั่ว</button>`)).join('');
   SBX.panel.innerHTML = `<div class="sbx-ph"><b>🧪 เครื่องมือทดลอง</b><button data-t="hide">▼ ซ่อน</button></div>
-    <details open><summary>⚡ ทรัพยากร / ยูนิต</summary><div class="sbx-b">${btn('cost', '💎 Cost → 10')}${btn('ap', '⚡ AP → 9')}${btn('ready', '🔄 ยูนิตพร้อมโจมตี')}${btn('heal', '❤ ฮีลทั้งหมด')}</div></details>
-    <details><summary>🃏 จั่วการ์ดที่ต้องการ</summary><input id="sbx-q2" class="sbx-q" type="search" placeholder="ค้นหาชื่อการ์ด…" autocomplete="off"><div class="sbx-list" id="sbx-list2">${draw}</div></details>
+    <div class="sbx-help">ปุ่มด้านล่างเป็นเครื่องมือช่วยทดสอบเฉพาะสนามนี้: <b>จั่วการ์ด</b> เพิ่มการ์ดที่เลือกเข้ามือ · <b>เติมพลังงาน</b> ตั้ง Cost/AP ให้พร้อมใช้ · <b>สลับเฟสบอส</b> ข้ามไปเฟสที่ต้องการ · <b>เริ่มรอบใหม่</b> เริ่มเกมทดลองใหม่ด้วยเด็คและคู่ซ้อมเดิม</div>
+    <details open><summary>⚡ ทรัพยากร / ยูนิต</summary><small class="sbx-tool-desc">เติม Cost/AP, รีเซ็ตการโจมตี หรือฟื้น HP เพื่อทดสอบเอฟเฟกต์ต่อเนื่อง</small><div class="sbx-b">${btn('cost', '💎 เติม Cost → 10')}${btn('ap', '⚡ เติม AP → 9')}${btn('ready', '🔄 รีเซ็ตการโจมตี')}${btn('heal', '❤ ฟื้น HP ทั้งหมด')}</div></details>
+    <details><summary>🃏 จั่วการ์ดที่ต้องการ</summary><small class="sbx-tool-desc">ค้นหาการ์ดแล้วกด “จั่ว” เพื่อเพิ่มเข้ามือของคุณทันที</small><input id="sbx-q2" class="sbx-q" type="search" placeholder="ค้นหาชื่อการ์ด…" autocomplete="off"><div class="sbx-list" id="sbx-list2">${draw}</div></details>
     <details><summary>🎯 สถานะของเป้าหมาย</summary><div class="sbx-b">${[['stun', '💫 สตั้น'], ['burn', '🔥 ไหม้'], ['ice', '❄ น้ำแข็ง'], ['th', '⚡ ไฟฟ้า'], ['para', '🕸 อัมพาต'], ['sl', '💤 หลับ']].map(s => btn('st', s[1], s[0])).join('')}${btn('st', '🧹 ล้างสถานะ', 'clear')}</div></details>
     ${raid ? `<details><summary>👹 บอสเรด: เฟส / ท่าไม้ตาย</summary><div class="sbx-b">${btn('phase', '1️⃣ เฟส 1', 0)}${btn('phase', '2️⃣ เฟส 2', 1)}${btn('phase', '3️⃣ เฟส 3', 2)}${btn('strike', '👹 ให้บอสโจมตี')}${btn('ult', '☄ ใช้ท่าไม้ตายตอนนี้')}${fat ? btn('head', '💥 บังคับเบรกหัว', 1) + btn('head', '🖤 ไม่เบรก (Black Flame)', 0) : btn('topple', '💥 บังคับเบรกท่า (Topple เต็ม)')}</div></details>` : ''}
     <div class="sbx-b sbx-foot">${btn('restart', '🔄 เริ่มรอบทดลองใหม่')}${btn('setup', '⚙ เปลี่ยนเด็ค/คู่ซ้อม')}${btn('exit', '🚪 ออกจากโหมดทดลอง')}</div>`;
@@ -1482,10 +1529,39 @@ function sbxInit() {
     const css = document.createElement('style'); css.id = 'mx-sbx-css';
     css.textContent = `#mhx .mx-mode.sbx{border-style:dashed;border-color:#5ac8e8;background:linear-gradient(#10252c,#0b1417)}
 #mhx .sbx-note{padding:8px 10px;border-radius:10px;border:1px dashed #5ac8e8aa;background:#0a1a20;color:#bfeaf5;font-size:12px;margin:6px 0}
+#mhx .sbx-intro{font-size:12px;line-height:1.5;color:#e8e2cf;margin:5px 0 7px}
 #mhx .sbx-h{margin:12px 0 4px;font-size:13px;color:#f0cf72}
-#mhx .sbx-opps{display:flex;flex-wrap:wrap;gap:6px}
-#mhx .sbx-opp{flex:1 1 44%;padding:8px;border-radius:10px;border:1px solid #7a622666;background:#0007;color:#e8e2cf;text-align:left;font-size:12.5px;font-weight:800;cursor:pointer}
-#mhx .sbx-opp small{display:block;font-weight:500;opacity:.75;font-size:10.5px;margin-top:2px}
+#mhx .sbx-opps{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#mhx .sbx-opp{min-width:0;display:flex;align-items:center;gap:7px;padding:7px;border-radius:10px;border:1px solid #7a622666;background:#0007;color:#e8e2cf;text-align:left;font-size:12px;font-weight:800;cursor:pointer}
+#mhx .sbx-opp-text{min-width:0;display:block}.sbx-opp-text b{display:block;font-size:12px}.sbx-opp small{display:block;font-weight:500;opacity:.75;font-size:10px;line-height:1.35;margin-top:2px}
+#mhx .sbx-thumb{position:relative;display:inline-flex;flex:none;width:30px;height:43px;overflow:hidden;border:1px solid #c9a24b88;border-radius:4px;background:#182018;align-items:center;justify-content:center}
+#mhx .sbx-thumb .card{width:30px!important;height:43px!important;aspect-ratio:auto!important;font-size:4px!important;pointer-events:none}
+#mhx .sbx-thumb .card .n{font-size:4px!important;line-height:1.05!important}
+#mhx .sbx-thumb .card .s{font-size:4px!important}
+#mhx .sbx-thumb-icon{position:absolute;right:1px;top:1px;z-index:3;font-style:normal;font-size:9px;line-height:12px;width:12px;height:12px;text-align:center;border-radius:4px;background:#000b;border:1px solid #d6c18b}
+#mhx .sbx-thumb-fallback{width:30px;height:43px;flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid #c9a24b88;border-radius:5px;background:linear-gradient(145deg,#293b31,#10160f);font-size:19px}
+#mhx .sbx-row{align-items:center}
+#mhx .sbx-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+#mhx .sbx-row .n{font-weight:800}
+#mhx .sbx-row .sbx-desc{white-space:normal;line-height:1.25;font-size:10.5px;opacity:.82}
+#mhx .sbx-row .sbx-meta{font-size:9.5px;opacity:.6}
+#mhx .sbx-preset-title,#mhx .sbx-deck-label{font-size:11px;font-weight:800;color:#bfeaf5;margin:8px 0 4px}
+#mhx .sbx-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#mhx .sbx-presets button{padding:8px 4px;border-radius:8px;border:1px solid #5ac8e8aa;background:#10303a;color:#e8f8ff;font-size:10.5px;font-weight:800}
+#mhx .sbx-row-actions{display:flex;gap:6px;margin-top:7px}.sbx-row-actions .mx-btn{font-size:11px;padding:8px 5px}
+#mhx .sbx-deck-preview{display:flex;gap:6px;overflow-x:auto;padding:4px 1px 8px;max-width:100%;-webkit-overflow-scrolling:touch}
+#mhx .sbx-deck-chip{width:48px;flex:none;display:flex;flex-direction:column;align-items:center;gap:2px}
+#mhx .sbx-deck-chip .sbx-thumb,#mhx .sbx-deck-chip .sbx-thumb-fallback{width:28px;height:40px}
+#mhx .sbx-deck-chip .sbx-thumb .card{width:28px!important;height:40px!important}
+#mhx .sbx-deck-chip small{width:100%;font-size:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:center;opacity:.8}
+#mhx .sbx-deck-empty{font-size:11px;opacity:.65;padding:7px;border:1px dashed #5ac8e866;border-radius:8px}
+#mx-sbxtools .sbx-help{font-size:11px;line-height:1.5;color:#bfeaf5;padding:6px 8px;margin-bottom:5px;border:1px dashed #5ac8e866;border-radius:8px;background:#0a1a20}
+#mx-sbxtools .sbx-tool-desc{display:block;font-size:10.5px;line-height:1.35;color:#c8c1ad;opacity:.8}
+#mhx .sbx-filters{display:flex;flex-direction:column;gap:5px}
+#mhx .sbx-filter-group{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+#mhx .sbx-filter-label{font-size:10px;color:#b8a77b;min-width:58px}
+#mhx .mx-race-filter{align-items:center}
+#mhx .mx-filter-label{font-size:11px;color:#b8a77b;flex:none}
 #mhx .sbx-opp.on{border-color:#5ac8e8;background:#10303a;color:#bfeaf5}
 #mhx .sbx-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
 .sbx-q{width:100%;box-sizing:border-box;margin:4px 0;padding:7px 10px;border-radius:10px;border:1px solid #7a6226aa;background:#0a0f08;color:#e8e2cf;font-size:13px}
@@ -2089,7 +2165,7 @@ function doPull(n) {
 /* =====================================================================
    7. VIEW STATE + HTML BUILDERS
    ===================================================================== */
-const UI = { gacha: { banner: 'all' }, page: 'lobby', deck: { type: 'all', rar: 'all', el: 'all', cost: 'all' }, col: { rar: 'all' }, combo: {}, rulesTab: 0, raidBoss: 'ala' };
+const UI = { gacha: { banner: 'all' }, page: 'lobby', deck: { type: 'all', rar: 'all', el: 'all', cost: 'all', race: 'all' }, col: { rar: 'all' }, combo: {}, rulesTab: 0, raidBoss: 'ala' };
 
 /* ---- การ์ด: ใช้ markup/คลาสเดียวกับมือผู้เล่นในเกม เพื่อให้ได้ภาพการ์ดเดิม ---- */
 function cardHTML(key) {
@@ -2106,7 +2182,8 @@ function tileHTML(key, o) {
   const badge = o.count != null ? `<i class="mx-cnt">×${o.count}</i>` : '';
   const sub = o.sub ? `<i class="mx-sub">${o.sub}</i>` : '';
   const nw = o.isNew ? '<i class="mx-newbadge">NEW!</i>' : '';
-  return `<div class="mx-tile ${o.locked ? 'mx-lock' : ''} ${o.dim ? 'mx-dim' : ''}" data-act="inspect" data-k="${key}">${cardHTML(key)}${badge}${nw}${sub}${o.locked ? '<b class="mx-q">?</b>' : ''}</div>`;
+  const c = CARDS[key], race = o.race && c && c.ty ? `<i class="mx-race-tag">${esc(RACE_NAME[c.ty] || c.ty)}</i>` : '';
+  return `<div class="mx-tile ${o.locked ? 'mx-lock' : ''} ${o.dim ? 'mx-dim' : ''}" data-act="inspect" data-k="${key}">${cardHTML(key)}${race}${badge}${nw}${sub}${o.locked ? '<b class="mx-q">?</b>' : ''}</div>`;
 }
 const chipHTML = (txt, color) => `<span class="mx-chip" style="--cc:${color || '#c9a24b'}">${txt}</span>`;
 const elChips = c => elsOf(c).map(e => chipHTML(`${EL_ICON[e] || ''} ${EL_NAME[e] || e}`, '#7a6226')).join('');
@@ -2152,8 +2229,10 @@ function deckHTML() {
   if (F.rar !== 'all') pool = pool.filter(k => groupOf(CARDS[k]) === F.rar);
   if (F.el !== 'all') pool = pool.filter(k => elsOf(CARDS[k]).indexOf(F.el) >= 0);
   if (F.cost !== 'all') pool = pool.filter(k => F.cost === '7' ? CARDS[k].cost >= 7 : CARDS[k].cost === +F.cost);
+  if (F.race !== 'all') pool = pool.filter(k => CARDS[k].k === 'm' && CARDS[k].ty === F.race);
   pool.sort((a, b) => (isNewCard(b) - isNewCard(a)) || byCostName(a, b));   // การ์ด NEW! อยู่บนสุดเสมอ
   const nNew = pool.filter(isNewCard).length;
+  const raceKeys = Array.from(new Set(ALL_KEYS.filter(k => CARDS[k].k === 'm' && CARDS[k].ty).map(k => CARDS[k].ty))).sort((a,b) => String(RACE_NAME[a] || a).localeCompare(String(RACE_NAME[b] || b)));
   const seg = (name, val, label) => `<button class="mx-seg ${F[name] === val ? 'on' : ''}" data-act="filter" data-f="${name}" data-v="${val}">${label}</button>`;
   return `<div class="mx-page-h"><h2>🃏 จัดเด็ค</h2>
       <div class="mx-h-btns"><button class="mx-mini" data-act="rules" data-t="0">📜 กฎการจัดเด็ค</button><button class="mx-mini" data-act="nav" data-p="combos">🔗 คอมโบ</button></div></div>
@@ -2163,7 +2242,7 @@ function deckHTML() {
         <div><b>${comp.m}<i>/${comp.i}/${comp.f}</i></b><small>ยูนิต/ไอเทม/สถานที่</small></div></div>
       <div class="mx-bar"><i style="width:${Math.min(100, n / d.size * 100)}%"></i></div>
       ${v.ok ? '' : `<div class="mx-warn">${esc(v.errs.slice(0, 3).join(' · '))}</div>`}
-      <div class="mx-grid mx-grid-s">${uniq.length ? uniq.map(k => tileHTML(k, { count: cnt[k] })).join('') : '<div class="mx-empty">ยังไม่มีการ์ดในเด็ค — แตะการ์ดด้านล่างเพื่อเพิ่ม</div>'}</div>
+      <div class="mx-grid mx-grid-s">${uniq.length ? uniq.map(k => tileHTML(k, { count: cnt[k], race: true })).join('') : '<div class="mx-empty">ยังไม่มีการ์ดในเด็ค — แตะการ์ดด้านล่างเพื่อเพิ่ม</div>'}</div>
       <div class="mx-row"><button class="mx-btn alt" data-act="autofill">🎲 จัดเด็คอัตโนมัติ</button><button class="mx-btn red" data-act="cleardeck">🗑 ล้างเด็ค</button></div>
     </section>
     ${presetsHTML()}
@@ -2174,7 +2253,8 @@ function deckHTML() {
       <div class="mx-seggrp">${seg('rar', 'all', 'ทุกระดับ')}${RARITY.map(r => seg('rar', r, RAR_LABEL[r])).join('')}</div>
       <div class="mx-seggrp">${seg('el', 'all', 'ทุกธาตุ')}${['n', 'f', 'w', 't', 'i', 'p', 'd', 'z', 's', 'b', 'x'].map(e => seg('el', e, `${EL_ICON[e]}`)).join('')}</div>
       <div class="mx-seggrp">${seg('cost', 'all', 'ทุก Cost')}${['0', '1', '2', '3', '4', '5', '6', '7'].map(c => seg('cost', c, c === '7' ? '7+' : c)).join('')}</div>
-      <div class="mx-grid">${pool.length ? pool.map(k => tileHTML(k, { sub: `${cnt[k] || 0}/${Math.min(S.owned[k], copyLimit(k))}`, dim: !!whyCannotAdd(k) && !cnt[k], isNew: isNewCard(k) })).join('') : '<div class="mx-empty">ไม่พบการ์ดตามตัวกรอง</div>'}</div>
+      <div class="mx-seggrp mx-race-filter"><span class="mx-filter-label">เผ่า</span>${seg('race', 'all', 'ทุกเผ่า')}${raceKeys.map(r => seg('race', r, RACE_NAME[r] || r)).join('')}</div>
+      <div class="mx-grid">${pool.length ? pool.map(k => tileHTML(k, { sub: `${cnt[k] || 0}/${Math.min(S.owned[k], copyLimit(k))}`, dim: !!whyCannotAdd(k) && !cnt[k], isNew: isNewCard(k), race: true })).join('') : '<div class="mx-empty">ไม่พบการ์ดตามตัวกรอง</div>'}</div>
     </section>`;
 }
 
@@ -2609,6 +2689,232 @@ function playUiSfx(kind, results) {
 }
 function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-rules'); }
 
+
+/* ================= ENDLESS DRAFT HUNT: โหมดแยกจากระบบหลัก =================
+   ใช้ G/ระบบต่อสู้เดิม แต่เก็บเด็คและสถานะรันไว้ใน localStorage คนละคีย์
+   ไม่อ่าน/เขียน S.deck, S.owned, S.gold, S.gems, daily หรือประวัติการเล่น
+*/
+const ENDLESS_KEYS = { run: 'mh_endless_run_v1', best: 'mh_endless_best_floor_v1' };
+const ENDLESS = { active: false, phase: 'idle', wave: 1, deck: [], buffs: [], choices: [], state: null, best: 0, archetype: '' };
+function endlessRead(key, fallback) {
+  try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
+}
+function endlessBest() {
+  const n = Number(endlessRead(ENDLESS_KEYS.best, 0)) || 0;
+  ENDLESS.best = Math.max(0, n); return ENDLESS.best;
+}
+function endlessSave() {
+  if (!ENDLESS.active) return;
+  try {
+    const g = curG();
+    if (g && g.p && !g.over && ENDLESS.phase === 'battle' && !(g.eng > 0) && !(typeof TGX_LOCK !== 'undefined' && TGX_LOCK > 0)) {
+      ENDLESS.state = JSON.parse(JSON.stringify(g)); ENDLESS.hp = g.p[0].hp;
+    }
+    localStorage.setItem(ENDLESS_KEYS.run, JSON.stringify({
+      version: 1, phase: ENDLESS.phase, wave: ENDLESS.wave, deck: ENDLESS.deck,
+      buffs: ENDLESS.buffs, choices: ENDLESS.choices, state: ENDLESS.state, hp: ENDLESS.hp,
+      archetype: ENDLESS.archetype, savedAt: Date.now()
+    }));
+  } catch (e) { console.warn('[Endless] save skipped', e); }
+}
+function endlessLoad() {
+  const r = endlessRead(ENDLESS_KEYS.run, null);
+  if (!r || r.version !== 1 || !Array.isArray(r.deck)) return false;
+  ENDLESS.active = true; ENDLESS.phase = r.phase || 'battle'; ENDLESS.wave = Math.max(1, +r.wave || 1);
+  ENDLESS.deck = r.deck.slice(); ENDLESS.buffs = Array.isArray(r.buffs) ? r.buffs.slice() : [];
+  ENDLESS.choices = Array.isArray(r.choices) ? r.choices.slice() : [];
+  ENDLESS.state = r.state || null; ENDLESS.hp = Number.isFinite(+r.hp) ? +r.hp : 500; ENDLESS.archetype = r.archetype || '';
+  return true;
+}
+function endlessClear() {
+  try { localStorage.removeItem(ENDLESS_KEYS.run); } catch (e) {}
+  ENDLESS.active = false; ENDLESS.phase = 'idle'; ENDLESS.wave = 1;
+  ENDLESS.deck = []; ENDLESS.buffs = []; ENDLESS.choices = []; ENDLESS.state = null; ENDLESS.hp = 500; ENDLESS.archetype = '';
+}
+function endlessRandom(a) { return a[Math.floor(Math.random() * a.length)]; }
+function endlessShuffle(a) {
+  const x = a.slice(); for (let i=x.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [x[i],x[j]]=[x[j],x[i]]; } return x;
+}
+const ENDLESS_ARCHETYPES = {
+  attack: ['jag','bul','apt','anj','gjag','gizu','tgx','odo','rat','nar','bzl','for','ste','dpow','apow','pot','mpot','miz'],
+  element: ['ves','gen','bnh','iop','gaj','zam','puk','rlu','tet','gos','rtn','gam','ser','gla','teo','lun','vkh','kus'],
+  defense: ['apt','kon','bar','bas','tet','rlu','gos','gam','vkh','kus','pot','mpot','xpot','dpow','lpow','wst','rst','fb']
+};
+function endlessStarterHTML() {
+  const active = endlessLoad();
+  const resume = active ? `<button class="mx-mode last" data-act="endlessResume"><b>⏯</b><span><strong>เล่นต่อจากเดิม</strong><small>ชั้น ${ENDLESS.wave} · เด็คชั่วคราว ${ENDLESS.deck.length} ใบ · ${ENDLESS.phase === 'battle' ? 'กำลังต่อสู้' : ENDLESS.phase === 'reward' ? 'เลือกรางวัล' : 'จุดพักแรม'}</small></span></button>` : '';
+  return `<div class="mx-mh"><h3>♾️ Endless Draft Hunt</h3><button class="mx-x" data-act="close">✕</button></div>
+    <p class="mx-desc">ล่าแบบไม่สิ้นสุด เด็คและรางวัลทั้งหมดใช้เฉพาะในโหมดนี้ ไม่แตะคลังการ์ดหรือทรัพยากรหลัก</p>
+    ${resume}
+    <div class="mx-desc"><b>สถิติสูงสุด:</b> ชั้น ${endlessBest()}</div>
+    <h4 class="mx-section-title">เริ่มรันใหม่ · เลือกชุดเริ่มต้น 18 ใบ</h4>
+    <button class="mx-mode" data-act="endlessStart" data-archetype="attack"><b>⚔️</b><span><strong>สายโจมตี</strong><small>เน้น ATK และการบุกกดดัน</small></span></button>
+    <button class="mx-mode" data-act="endlessStart" data-archetype="element"><b>🔥</b><span><strong>สายธาตุ</strong><small>เน้นธาตุและคอมโบ</small></span></button>
+    <button class="mx-mode" data-act="endlessStart" data-archetype="defense"><b>🛡️</b><span><strong>สายป้องกัน</strong><small>เน้น HP เกราะ และการฟื้นฟู</small></span></button>
+    ${active ? '<div class="mx-row"><button class="mx-btn alt" data-act="endlessAbandon">ลบรันเดิมแล้วเริ่มใหม่</button></div>' : ''}`;
+}
+function endlessCardPool() {
+  return Object.keys(CARDS).filter(k => {
+    const c = CARDS[k]; return c && (c.k === 'm' || c.k === 'i') && !c.token && !c.base && !['izu','bubp','bubg','bubr'].includes(k);
+  });
+}
+function endlessStart(archetype) {
+  if (!ENDLESS_ARCHETYPES[archetype]) return;
+  endlessClear(); ENDLESS.active = true; ENDLESS.phase = 'battle'; ENDLESS.wave = 1; ENDLESS.hp = 500;
+  ENDLESS.archetype = archetype;
+  const src = ENDLESS_ARCHETYPES[archetype].filter(k => CARDS[k]);
+  ENDLESS.deck = endlessShuffle(src).slice(0, 18);
+  while (ENDLESS.deck.length < 18) ENDLESS.deck.push(endlessRandom(src));
+  closeModal(); endlessStartBattle();
+}
+function endlessApplyBuffs(u) {
+  if (!u || u.o !== 0) return;
+  ENDLESS.buffs.forEach(b => {
+    if (b === 'atk10') u.atk = Math.round(u.atk * 1.10);
+    if (b === 'armor30') u.ar = (u.ar || 0) + 30;
+    if (b === 'hp15') { const add = Math.round(u.mh * .15); u.mh += add; u.hp += add; }
+  });
+}
+function endlessStartBattle() {
+  if (!ENDLESS.active) return;
+  ENDLESS.phase = 'battle'; ENDLESS.state = null; ENDLESS.choices = [];
+  closeModal(); API.hide();
+  try {
+    if (typeof window.startGame !== 'function') throw new Error('startGame missing');
+    window.startGame();
+    const g = curG();
+    if (!g || !g.p) throw new Error('game state missing');
+    g._mxEndless = 1; g._mxLv = 'normal'; g._mxDone = false; g.p[0].hp = Math.min(500, Math.max(0, ENDLESS.hp || 500));
+    if (ENDLESS.wave > 1 && (ENDLESS.wave - 1) % 5 === 0) {
+      g.p[1].hp = 650 + Math.floor(ENDLESS.wave / 5) * 75;
+      const bossKey = (Math.floor(ENDLESS.wave / 5) % 2) ? 'fat' : 'ala';
+      g.p[1].deck = endlessShuffle(g.p[1].deck.concat(endlessShuffle(endlessCardPool()).slice(0, 6)));
+      if (CARDS.teo) g.p[1].deck.push('teo');
+      if (CARDS.ner) g.p[1].deck.push('ner');
+      if (CARDS[bossKey]) g.p[1].deck.push(bossKey);
+      g.p[1].hand = g.p[1].hand.slice(0, 4);
+    }
+    endlessSave();
+    if (typeof window.render === 'function') window.render();
+  } catch (e) {
+    console.error('[Endless] start failed', e); API.show(); toast('เริ่ม Endless Hunt ไม่สำเร็จ');
+  }
+}
+function endlessResume() {
+  if (!ENDLESS.active && !endlessLoad()) return toast('ไม่พบรันที่บันทึกไว้');
+  closeModal();
+  if (ENDLESS.phase === 'reward') { API.show(); endlessShowRewardChoices(); return; }
+  if (ENDLESS.phase === 'campfire') { API.show(); endlessShowCampfire(); return; }
+  if (ENDLESS.phase === 'battle') {
+    const gNow = curG();
+    if (gNow && gNow.p && !gNow.over && gNow._mxEndless) { API.hide(); endlessSave(); return; }
+    const snapshot = ENDLESS.state;
+    API.hide();
+    try {
+      window.startGame();
+      if (snapshot) window.G = JSON.parse(JSON.stringify(snapshot));
+      const g = curG(); if (g) { g._mxEndless = 1; g._mxDone = false; }
+      sel = null; busy = false; TGX_LOCK = 0;
+      if (typeof window.render === 'function') window.render();
+      endlessSave();
+    } catch (e) { console.error('[Endless] restore failed', e); API.show(); toast('กู้คืนการต่อสู้ไม่สำเร็จ'); }
+  }
+}
+function endlessMakeChoices() {
+  const pool = endlessCardPool(), buffs = [
+    { type:'buff', id:'atk10', icon:'⚔️', name:'สัญชาตญาณนักล่า', desc:'ยูนิตฝั่งเราที่เรียกลงสนามใหม่ ATK +10%' },
+    { type:'buff', id:'armor30', icon:'🛡️', name:'เกราะเสริม', desc:'ยูนิตฝั่งเราได้รับเกราะเริ่มต้น 30' },
+    { type:'buff', id:'hp15', icon:'❤️', name:'พลังชีวิตโบราณ', desc:'ยูนิตฝั่งเราที่เรียกใหม่มี Max HP และ HP +15%' }
+  ];
+  const cards = endlessShuffle(pool).slice(0, 2).map(k => ({ type:'card', key:k, icon:CARDS[k].k==='m'?'🐲':'🧰', name:CARDS[k].n, desc:CARDS[k].d || 'เพิ่มการ์ดลงเด็คชั่วคราว' }));
+  const extras = endlessShuffle(buffs).slice(0, 1).map(x => x);
+  if (Math.random() < .65) extras.push({ type:'heal', icon:'❤️', name:'เสบียงฟื้นฟู', desc:'ฟื้นฟู HP ผู้เล่น 100 หน่วย' });
+  const all = endlessShuffle(cards.concat(extras));
+  while (all.length < 3) all.push({ type:'heal', icon:'❤️', name:'เสบียงฟื้นฟู', desc:'ฟื้นฟู HP ผู้เล่น 100 หน่วย' });
+  return all.slice(0, 3);
+}
+function endlessShowRewardChoices() {
+  if (!ENDLESS.active) return;
+  const choices = ENDLESS.choices || [];
+  openModal(`<div class="mx-mh"><h3>🏆 ผ่านชั้น ${ENDLESS.wave}</h3></div>
+    <p class="mx-desc">เลือกของรางวัล 1 อย่างเพื่อเพิ่มพลังให้รันนี้เท่านั้น</p>
+    ${choices.map((c,i)=>`<button class="mx-mode" data-act="endlessReward" data-i="${i}"><b>${c.icon}</b><span><strong>${esc(c.name)}</strong><small>${esc(c.desc)}</small></span></button>`).join('')}
+    <div class="mx-dim-t">เด็คชั่วคราว ${ENDLESS.deck.length} ใบ · HP ${curG()?.p?.[0]?.hp ?? '—'}</div>`);
+}
+function endlessAfterReward() {
+  if (ENDLESS.wave % 5 === 0) {
+    ENDLESS.phase = 'campfire'; endlessSave(); endlessShowCampfire();
+  } else { ENDLESS.wave++; endlessStartBattle(); }
+}
+function endlessChooseReward(i) {
+  const c = ENDLESS.choices[i]; if (!c) return;
+  if (c.type === 'card' && c.key && CARDS[c.key]) ENDLESS.deck.push(c.key);
+  else if (c.type === 'buff' && c.id) { if (!ENDLESS.buffs.includes(c.id)) ENDLESS.buffs.push(c.id); }
+  else if (c.type === 'heal') { ENDLESS.hp=Math.min(500,(ENDLESS.hp||500)+100); const g=curG(); if(g&&g.p) g.p[0].hp=ENDLESS.hp; }
+  ENDLESS.choices = []; endlessSave(); endlessAfterReward();
+}
+function endlessShowCampfire() {
+  if (!ENDLESS.active) return;
+  const deck = ENDLESS.deck;
+  openModal(`<div class="mx-mh"><h3>🔥 จุดพักแรม · ก่อนชั้น ${ENDLESS.wave + 1}</h3></div>
+    <p class="mx-desc">เลือกพัก 1 อย่างก่อนออกล่าต่อ</p>
+    <button class="mx-mode" data-act="endlessCampHeal"><b>❤️</b><span><strong>พักฟื้น</strong><small>ฟื้นฟู HP ผู้เล่น 150 หน่วย (ไม่เกิน 500)</small></span></button>
+    <div class="mx-desc"><b>หรือถอดการ์ด 1 ใบออกจากเด็คชั่วคราว</b></div>
+    <div class="mx-camp-deck">${deck.map((k,i)=>`<button class="mx-mode" data-act="endlessRemove" data-i="${i}"><b>🃏</b><span><strong>${esc(CARDS[k]?.n || k)}</strong><small>ถอดใบนี้ออกจากเด็ค</small></span></button>`).join('')}</div>`);
+}
+function endlessCampfireHeal() {
+  ENDLESS.hp=Math.min(500,(ENDLESS.hp||500)+150); const g=curG(); if(g&&g.p) g.p[0].hp=ENDLESS.hp;
+  ENDLESS.phase='battle'; ENDLESS.wave++; endlessSave(); endlessStartBattle();
+}
+function endlessRemoveCard(i) {
+  if (i<0 || i>=ENDLESS.deck.length) return;
+  ENDLESS.deck.splice(i,1);
+  if (ENDLESS.deck.length < 15) {
+    const pool=endlessCardPool(); while(ENDLESS.deck.length<15) ENDLESS.deck.push(endlessRandom(pool));
+  }
+  ENDLESS.phase='battle'; ENDLESS.wave++; endlessSave(); endlessStartBattle();
+}
+function endlessFinishBattle(res, g) {
+  if (!ENDLESS.active) return;
+  if (g && g.p && g.p[0]) ENDLESS.hp = g.p[0].hp;
+  if (res === 'win') {
+    const best = Math.max(endlessBest(), ENDLESS.wave);
+    ENDLESS.best = best;
+    try { localStorage.setItem(ENDLESS_KEYS.best, JSON.stringify(best)); } catch(e) {}
+    ENDLESS.phase='reward'; ENDLESS.state = null; ENDLESS.choices = endlessMakeChoices();
+    endlessSave(); API.show(); endlessShowRewardChoices();
+  } else {
+    const lostWave = ENDLESS.wave;
+    const best = Math.max(endlessBest(), lostWave - 1);
+    try { localStorage.setItem(ENDLESS_KEYS.best, JSON.stringify(best)); } catch(e) {}
+    endlessClear(); API.show();
+    openModal(`<div class="mx-mh"><h3>💀 สิ้นสุดการล่า</h3></div>
+      <p class="mx-desc">การล่าจบลงที่ชั้น ${lostWave} แล้ว สถิติสูงสุดของคุณคือชั้น ${best}</p>
+      <div class="mx-row"><button class="mx-btn" data-act="endlessStart" data-archetype="attack">เริ่มรันใหม่</button><button class="mx-btn alt" data-act="close">กลับล็อบบี้</button></div>`);
+  }
+}
+function endlessAbandon() {
+  endlessClear(); closeModal(); openModal(modeHTML()); toast('ลบรัน Endless Hunt ที่บันทึกไว้แล้ว');
+}
+function endlessInit() {
+  endlessBest();
+  if (!document.getElementById('mx-endless-css')) {
+    const st=document.createElement('style'); st.id='mx-endless-css';
+    st.textContent='#mhx .mx-camp-deck{max-height:42vh;overflow:auto}#mhx .mx-section-title{color:#f0cf72;margin:12px 0 7px;font-size:13px}#mx-endless-exit{display:none;position:fixed;z-index:151;top:calc(8px + env(safe-area-inset-top,0px));right:8px;flex:none;padding:7px 10px;border:1px solid #c9a24b;border-radius:12px;background:#111d;color:#f0cf72;font:700 12px system-ui;box-shadow:0 2px 8px #0009}';
+    document.head.appendChild(st);
+  }
+  if (!document.getElementById('mx-endless-exit')) {
+    const b=document.createElement('button'); b.id='mx-endless-exit'; b.textContent='↩ บันทึก / ออก';
+    b.onclick=()=>{ endlessSave(); API.show(); openModal(endlessStarterHTML()); };
+    document.body.appendChild(b);
+  }
+  setInterval(()=>{
+    const g=curG(), active=!!(ENDLESS.active && ENDLESS.phase==='battle' && g && g.p && !g.over && !(g.eng>0) && !(typeof TGX_LOCK !== 'undefined' && TGX_LOCK>0) && !root.classList.contains('on'));
+    const b=document.getElementById('mx-endless-exit'); if(b) b.style.display=active?'block':'none';
+    if(active) endlessSave();
+  }, 700);
+}
+
 /* ---- เลือกโหมด / ระดับความยาก ---- */
 function modeHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
@@ -2619,7 +2925,8 @@ function modeHTML() {
     <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>
     <button class="mx-mode" data-act="modeRaid"><b>🐉</b><span><strong>เรดบอส (Elder Dragon Raid)</strong><small>เลือกสู้ Alatreon ราชันย์แห่งธาตุ หรือ Fatalis มังกรดำแห่งตำนาน · 12 เทิร์น · วัดดาเมจรวม · แยกอันดับ</small><small class="mx-rw">สูงสุด: Alatreon ${fmt(S.raid.best)} · Fatalis ${fmt(S.raidFat.best)}</small></span></button>
     <button class="mx-mode" data-act="modeCnd"><b>🎯</b><span><strong>โหมดท้าทาย (Challenge)</strong><small>จัดเด็คตามเงื่อนไขพิเศษ เช่น ห้าม Disaster · ธาตุบังคับ · ปรับ Cost/ATK</small><small class="mx-rw">ผ่านแล้ว ${cndDone()}/${CNDS.length} เควสต์</small></span></button>
-    <button class="mx-mode sbx" data-act="sbxOpen"><b>🧪</b><span><strong>ทดลองการ์ด / เอฟเฟกต์ (Sandbox)</strong><small>เลือกการ์ดอะไรก็ได้ · เลือกคู่ซ้อม/บอส · ดูคอมโบ เสียง อนิเมชัน</small><small class="mx-rw">🛡 แยกจากไอดีหลัก 100% — ไม่มีรางวัล ไม่นับแพ้ชนะ</small></span></button>`;
+    <button class="mx-mode sbx" data-act="sbxOpen"><b>🧪</b><span><strong>ทดลองการ์ด / เอฟเฟกต์ (Sandbox)</strong><small>เลือกการ์ดอะไรก็ได้ · เลือกคู่ซ้อม/บอส · ดูคอมโบ เสียง อนิเมชัน</small><small class="mx-rw">🛡 แยกจากไอดีหลัก 100% — ไม่มีรางวัล ไม่นับแพ้ชนะ</small></span></button>
+    <button class="mx-mode" data-act="modeEndless"><b>♾️</b><span><strong>Endless Draft Hunt</strong><small>เด็คชั่วคราว · เลือกรางวัลทุกชั้น · พักแรมทุก 5 ชั้น · HP ต่อเนื่อง</small><small class="mx-rw">สถิติสูงสุด: ชั้น ${endlessBest()}</small></span></button>`;
 }
 function diffHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
@@ -2927,15 +3234,23 @@ function act(a, d, el) {
     case 'modeAI': openModal(diffHTML()); break;
     case 'modeQuest': openModal(questBoardHTML()); break;
     case 'modeCnd': openModal(cndBoardHTML()); break;
+    case 'modeEndless': openModal(endlessStarterHTML()); break;
+    case 'endlessStart': endlessStart(d.archetype); break;
+    case 'endlessResume': endlessResume(); break;
+    case 'endlessAbandon': endlessAbandon(); break;
+    case 'endlessReward': endlessChooseReward(+d.i); break;
+    case 'endlessCampHeal': endlessCampfireHeal(); break;
+    case 'endlessRemove': endlessRemoveCard(+d.i); break;
     case 'sbxOpen': sbxOpen(); break;
     case 'sbxClose': sbxExit(true); closeModal(); break;
     case 'sbxOpp': SBX.opp = d.o; document.querySelectorAll('.sbx-opp').forEach(b => b.classList.toggle('on', b.dataset.o === SBX.opp)); break;
     case 'sbxAdd': sbxAdd(d.k); break;
     case 'sbxDel': sbxDel(d.k); break;
     case 'sbxRand': sbxRand(); break;
+    case 'sbxPreset': sbxPreset(d.p); break;
     case 'sbxMine': sbxMine(); break;
     case 'sbxClear': SBX.deck = []; sbxRefreshAll(); break;
-    case 'sbxTab': SBX.tab = d.f; document.querySelectorAll('[data-act="sbxTab"]').forEach(b => b.classList.toggle('on', b.dataset.f === SBX.tab)); sbxApplyFilter(); break;
+    case 'sbxTab': { const parts = String(d.f || '').split(':'); if (parts[0] === 'kind') SBX.tabKind = parts[1] || 'all'; else if (parts[0] === 'state') SBX.tabState = parts[1] || 'all'; document.querySelectorAll('[data-act="sbxTab"]').forEach(b => b.classList.toggle('on', b.dataset.f === 'kind:' + SBX.tabKind || b.dataset.f === 'state:' + SBX.tabState)); sbxApplyFilter(); break; }
     case 'sbxStart': sbxStart(); break;
     case 'achClaim': achClaim(d.id); break;
     case 'achEquip': achEquip(d.id); break;
@@ -3078,6 +3393,7 @@ const CSS = `
 #mhx .card{flex:none;width:100%;height:auto;aspect-ratio:965/1630;margin:0;cursor:pointer}
 #mhx .card .c{pointer-events:none}
 .mx-tile{position:relative;min-width:0}
+#mhx .mx-race-tag{position:absolute;left:2px;bottom:2px;z-index:5;max-width:calc(100% - 4px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-style:normal;font-size:8px;font-weight:800;padding:2px 4px;border-radius:5px;background:#18291de8;border:1px solid #9ab47a;color:#e7f2d6}
 .mx-tile .mx-cnt,.mx-tile .mx-sub{position:absolute;right:2px;bottom:2px;font-style:normal;font-size:11px;font-weight:800;background:#000b;border:1px solid #c9a24b;border-radius:8px;padding:0 5px;color:#f0cf72;z-index:4}
 .mx-tile .mx-sub{left:2px;right:auto;bottom:auto;top:2px;font-size:10px;border-color:#7a6226;color:#e8e2cf}
 .mx-tile .mx-new{position:absolute;left:2px;top:2px;font-style:normal;font-size:10px;font-weight:900;background:#d0452f;color:#fff;border-radius:6px;padding:0 5px;z-index:4;animation:mxpulse 1s infinite alternate}
@@ -3405,6 +3721,7 @@ function hookGame() {
       const _mk = window.mkDeck, _sg = window.startGame; let calls = 0;
       const mk = function () {
         const base = _mk.apply(this, arguments), n = calls++;
+        if (n === 0 && ENDLESS.active && typeof window.shuffle === 'function') return window.shuffle(ENDLESS.deck.slice());
         if (n === 0 && SBX.on && SBX.armed && typeof window.shuffle === 'function') return window.shuffle(sbxPadDeck());   // เด็คทดลองชั่วคราว (ไม่แตะ S.deck)
         if (n === 1 && SBX.on && SBX.armed && SBX.opp === 'dummy') return ['apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt'];
         if (n === 0 && CONFIG.applyDeckToGame && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
@@ -3416,6 +3733,11 @@ function hookGame() {
       mk.__mhui = 1; window.mkDeck = mk;
       window.startGame = function () { calls = 0; return _sg.apply(this, arguments); };
     }
+    if (typeof window.mkUnit === 'function' && !window.mkUnit.__mhEndless) {
+      const _mu = window.mkUnit;
+      const mu = function () { const unit = _mu.apply(this, arguments); if (ENDLESS.active && arguments[1] === 0) endlessApplyBuffs(unit); return unit; };
+      mu.__mhEndless = 1; window.mkUnit = mu;
+    }
   } catch (e) { console.warn('[MHUI] deck hook skipped', e); }
   /* (2) ปุ่มกลับล็อบบี้ในหน้าจอจบเกม (#ov) */
   try {
@@ -3423,7 +3745,7 @@ function hookGame() {
     if (ov && !document.getElementById('mx-backlobby')) {
       const b = document.createElement('button'); b.id = 'mx-backlobby'; b.textContent = '🏠 กลับล็อบบี้';
       b.style.cssText = 'margin-top:4px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf';
-      b.onclick = () => { if(LIVE.active&&!curG()?.over)abandonLiveMatch(); if(LIVE.roomRef)cleanupLive(false); ov.style.display = 'none'; API.show(); };
+      b.onclick = () => { if (ENDLESS.active) endlessSave(); if(LIVE.active&&!curG()?.over)abandonLiveMatch(); if(LIVE.roomRef)cleanupLive(false); ov.style.display = 'none'; API.show(); };
       ov.appendChild(b);
     }
   } catch (e) {}
@@ -3442,14 +3764,15 @@ function hookBattle() {
       try {
         const g = curG();
         if (g && g.p) {
-          g._mxSbx = (SBX.on && SBX.armed) ? 1 : 0; g._mxLv = RAID_ON ? 'raid' : g._mxSbx ? (SBX.opp === 'dummy' ? 'easy' : 'normal') : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); g._mxCnd = CND ? CND.id : 0; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
+          g._mxEndless = ENDLESS.active ? 1 : 0;
+          g._mxSbx = (SBX.on && SBX.armed) ? 1 : 0; g._mxLv = ENDLESS.active ? 'normal' : RAID_ON ? 'raid' : g._mxSbx ? (SBX.opp === 'dummy' ? 'easy' : 'normal') : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); g._mxCnd = CND ? CND.id : 0; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
           /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
-          if (!CHAL && !QUEST && !RAID_ON && !g._mxSbx) {
+          if (!CHAL && !QUEST && !RAID_ON && !g._mxSbx && !ENDLESS.active) {
             const LV = CND ? CND.ai : lastLevel, P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, LV));
             const fix = k => aiAllowed(k, LV) ? k : ok[Math.floor(Math.random() * ok.length)];
             if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
           }
-          if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else { clearQuestBanner(); if (CND) cndSetup(g, CND); }
+          if (!ENDLESS.active) { if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else { clearQuestBanner(); if (CND) cndSetup(g, CND); } }
           if (g._mxSbx) sbxSetup(g);
           if (typeof window.render === 'function') window.render();
         }
@@ -3461,7 +3784,7 @@ function hookBattle() {
     const _ao = window.aiOk;
     if (typeof _ao === 'function') window.aiOk = function (key) {
       const g = curG();
-      if (g && g._mxLv && !g._mxQuest && !aiAllowed(key, g._mxLv)) return false;
+      if (g && g._mxLv && !g._mxQuest && !g._mxEndless && !aiAllowed(key, g._mxLv)) return false;
       return _ao.apply(this, arguments);
     };
     if (typeof window.playCard === 'function' && !window.playCard.__mhDaily) {
@@ -3469,7 +3792,7 @@ function hookBattle() {
       const wrappedPlay = function (p, i) {
         const g = curG(), key = g && g.p && g.p[p] && g.p[p].hand[i], c = key && CARDS[key];
         const ok = oldPlay.apply(this, arguments);
-        if (ok && p === 0 && g && !g.over && c) {
+        if (ok && p === 0 && g && !g.over && c && !g._mxEndless) {
           if (c.k === 'm') bumpDaily('unitsPlayed');
           if (c.k === 'i' && !c.token) bumpDaily('itemsUsed');
         }
@@ -3482,7 +3805,7 @@ function hookBattle() {
       if (typeof oldAttack !== 'function' || oldAttack.__mhDaily) return;
       const wrappedAttack = function (u) {
         const wasAt = !!(u && u.at), r = oldAttack.apply(this, arguments);
-        if (u && u.o === 0 && !wasAt && u.at) bumpDaily('attacks');
+        if (u && u.o === 0 && !wasAt && u.at && !(curG() && curG()._mxEndless)) bumpDaily('attacks');
         return r;
       };
       wrappedAttack.__mhDaily = 1; window[name] = wrappedAttack;
@@ -3598,6 +3921,7 @@ function hookBattle() {
 }
 function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
 function showReward(res, g) {
+  if (g && g._mxEndless) { endlessFinishBattle(res, g); return; }
   if (g && g._mxSbx) { sbxEnded(g); return; }                // โหมดทดลอง: ไม่มีรางวัล ไม่บันทึกผลแพ้ชนะ ไม่แตะสถิติใด ๆ
   try { gfEnd(res, g); } catch (e) {}
   if (g._mxRaid) { raidFinish(res, g); return; }
@@ -3629,7 +3953,7 @@ function showReward(res, g) {
 
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); gfInit(); sbxInit(); buildGate();
+  load(); build(); endlessInit(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); gfInit(); sbxInit(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
   window.MHUI = API;
