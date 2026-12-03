@@ -1485,10 +1485,17 @@ async function raidFatUlt(g, ph) {                          // ท่าไม�
   const du = Math.round(P.escUnit * m.esc), dh = Math.round(P.escHero * m.esc), soft = ph === 2 && m.esc < 1;
   raidBanner('🔥 ' + nm.toUpperCase(), soft ? '🛡 อ่อนแรงจากการเบรกหัว — ดาเมจลดลงมาก' : ph === 2 ? '🖤 เพลิงดำเต็มกำลัง!' : 'Fatalis พ่นเพลิงใส่ทุกตัว!');
   try { window.log('Fatalis ร่าย ' + nm + (soft ? ' — อ่อนแรง (เบรกหัวสำเร็จ)' : '')); } catch (e) {}
-  raidFlash(ph === 2);
-  document.body.classList.add('mx-shake'); await rwait(1300); document.body.classList.remove('mx-shake');
-  window.units(0).slice().forEach(u => { if (window.alive(u)) { raidBoom(u); window.dmgUnit(u, du, null, false); } });
-  if (!g.over) window.dmgPlayer(0, dh);
+  const B = raidBossUnit(g);
+  if (B && typeof window.fatalisBlast === 'function') {
+    /* เอฟเฟคพ่นไฟ + เสียงชุดเดียวกับพาสซีฟ Fatalis ของเกม (fatalisBlast ใน game.js) — ดาเมจเข้ายูนิตทุกตัวและตัวคุณตอนลำไฟถึงเป้า */
+    window.fatalisBlast(B, { du, dh, src: null, log: 'Fatalis: ' + nm + ' — พ่นเพลิงใส่ศัตรูทั้งหมด! ยูนิต -' + du + ' · ตัวคุณ -' + dh });
+    await rwait(150);
+  } else {                                                    // สำรอง: ถ้าไม่พบ fatalisBlast ใช้แบบเดิม
+    raidFlash(ph === 2);
+    document.body.classList.add('mx-shake'); await rwait(1300); document.body.classList.remove('mx-shake');
+    window.units(0).slice().forEach(u => { if (window.alive(u)) { raidBoom(u); window.dmgUnit(u, du, null, false); } });
+    if (!g.over) window.dmgPlayer(0, dh);
+  }
   window.render();
   while (typeof TGX_LOCK !== 'undefined' && TGX_LOCK > 0 && !g.over) await rwait(100);
 }
@@ -1501,7 +1508,7 @@ async function raidEscaton(g, ph) {
   const apply = () => { if (broke) { R.down = true; R.topples++; } window.dmgPlayer(0, dh); };
   if (B && typeof window.alaBurst === 'function') {
     /* เอฟเฟค + เสียงชุดเดียวกับพาสซีฟระเบิดครบ 5 ธาตุของ Alatreon (alaBurst ใน game.js) */
-    window.alaBurst(B, null, du, { src: null, label: '🌈 ESCATON JUDGMENT!', endMs: 4050, after: apply });
+    window.alaBurst(B, null, du, { src: null, label: '🌈 ESCATON JUDGMENT!', after: apply });
     await rwait(150);
   } else {                                                    // สำรอง: ถ้าไม่พบ alaBurst ใช้แบบเดิม
     document.body.classList.add('mx-shake'); await rwait(1300); document.body.classList.remove('mx-shake');
