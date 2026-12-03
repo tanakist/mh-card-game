@@ -338,7 +338,7 @@ let S = null;
 function defaultState() {
   const owned = {};   // ไอดีใหม่ไม่มีการ์ดเลย — ต้องสุ่มกาชา/ซื้อร้านค้าก่อนจึงจะจัดเด็คได้
   return { v: 1, name: CONFIG.start.name, avatar: 1, gold: CONFIG.start.gold, gems: CONFIG.start.gems, tickets: CONFIG.start.tickets,
-           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} }, raid: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} }, raidFat: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} }, cnd: { cleared: {}, claimed: {}, best: {}, wins: {}, runs: {} }, ach: { claimed: {}, seen: {}, st: {}, title: '' } };
+           owned, deck: [], pity: 0, pulls: 0, showcase: null, newbie: { pity: 0, done: false }, friends: [], code: '', newCards: {}, quests: { cleared: {}, claimed: {} }, raid: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} }, raidFat: { best: 0, bestTurns: 0, runs: 0, last: 0, sub: 0, claimed: {} }, cnd: { cleared: {}, claimed: {}, best: {}, wins: {}, runs: {} }, ach: { claimed: {}, seen: {}, st: {}, title: '' }, presets: [0, 1, 2, 3].map(() => ({ name: '', deck: [], at: 0 })) };
 }
 function load() {
   let s = null;
@@ -367,6 +367,10 @@ function normalizeS() {
   });
   S.cnd = (S.cnd && typeof S.cnd === 'object') ? S.cnd : {};     // โหมดท้าทายเงื่อนไขพิเศษ: ผ่านแล้ว/รับรางวัลแล้ว/สถิติดีที่สุด/จำนวนครั้ง
   ['cleared', 'claimed', 'best', 'wins', 'runs'].forEach(k => { if (!S.cnd[k] || typeof S.cnd[k] !== 'object') S.cnd[k] = {}; });
+  S.presets = Array.from({ length: 4 }, (_, i) => {              // บันทึกเด็ค 4 ช่อง: ชื่อ + รายการการ์ด (เก็บถาวรในบัญชี)
+    const p = (Array.isArray(S.presets) && S.presets[i]) || {};
+    return { name: typeof p.name === 'string' ? p.name.slice(0, 16) : '', deck: Array.isArray(p.deck) ? p.deck.filter(k => CARDS[k] && ALL_KEYS.indexOf(k) >= 0).slice(0, CONFIG.deck.size) : [], at: +p.at || 0 };
+  });
   S.ach = (S.ach && typeof S.ach === 'object') ? S.ach : {};     // ความสำเร็จ/ฉายา: รับรางวัลแล้ว · ประวัติการ์ดที่เคยปลดล็อก · สถิติสะสม · ฉายาที่สวมอยู่
   ['claimed', 'seen', 'st'].forEach(k => { if (!S.ach[k] || typeof S.ach[k] !== 'object') S.ach[k] = {}; });
   ['battles', 'wins', 'hardWins', 'pvpBattles', 'pvpWins', 'raidSurvive', 'raidSurviveFat', 'fatHeadBreaks'].forEach(k => { S.ach.st[k] = Math.max(0, Math.floor(+S.ach.st[k] || 0)); });
@@ -640,6 +644,7 @@ function questDetailHTML(id) {
     <div class="mx-qfx"><b>🌍 Field Effect: ${esc(f.n)}</b><p>${esc(f.d || '')}</p><small>มีผลตั้งแต่เริ่มเกม (วางสถานที่ใบใหม่ทับได้ตามกติกา)</small></div>
     <div class="mx-qrw"><b>🎁 รางวัลผ่านด่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(q)}</div>
       <small>เล่นซ้ำ: ชนะ 🪙${q.win.gold} 💎${q.win.gems} · แพ้ 🪙${q.lose.gold} 💎${q.lose.gems}</small></div>
+    ${presetBarHTML('quest:' + q.id)}
     <div class="mx-row"><button class="mx-btn alt" data-act="modeQuest">‹ กลับ</button><button class="mx-btn" data-act="questStart" data-id="${q.id}">⚔ ออกล่า!</button></div>`;
 }
 function startQuest(id) {
@@ -777,6 +782,7 @@ function cndDetailHTML(id) {
     <div class="mx-own">${st}<br>การ์ดในคลังที่ใช้ได้ตามเงื่อนไข <b>${pool}</b>/${size} ใบ<br>🏅 ${cndBestTxt(id)}</div>
     <div class="mx-qrw"><b>🎁 รางวัลผ่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(c)}</div>
       <small>เล่นซ้ำแล้วชนะ: 🪙${c.win.gold} 💎${c.win.gems} · แพ้/ยอมแพ้ไม่ได้รางวัล</small></div>
+    ${presetBarHTML('cnd:' + id, c)}${presetSaveRow('cnd:' + id)}
     <div class="mx-row"><button class="mx-btn alt" data-act="modeCnd">‹ กลับ</button>${pool >= size ? `<button class="mx-btn alt" data-act="cndAuto" data-id="${id}">🎲 Auto-Build ตามเงื่อนไข</button>` : ''}<button class="mx-btn" data-act="cndStart" data-id="${id}">⚔ เริ่มท้าทาย</button></div>`;
 }
 function cndMismatchHTML(c, chk, base) {
@@ -1033,6 +1039,103 @@ function achInit() {
 }
 
 /* =====================================================================
+   DECK PRESETS — บันทึกเด็คหลายชุด 4 ช่อง (ตั้งชื่อ · บันทึกเด็คปัจจุบัน · โหลด · Auto-Build ลงช่อง · เลือกใช้ก่อนเข้าโหมดต่าง ๆ)
+   S.presets = [{ name, deck:[คีย์การ์ด], at }] × 4 — เซฟในบัญชีพร้อมข้อมูลอื่น
+   ===================================================================== */
+const PRESET_N = 4;
+const presetName = i => (S.presets[i] && S.presets[i].name) || ('เด็คชุด ' + (i + 1));
+const deckSig = d => d.slice().sort().join(',');
+const presetActive = () => { if (!S.deck.length) return -1; const s = deckSig(S.deck); return S.presets.findIndex(p => p.deck.length && deckSig(p.deck) === s); };
+function presetInfo(i) {
+  const d = S.presets[i].deck, n = d.length, v = validateDeck(d), comp = { m: 0, i: 0, f: 0 };
+  d.forEach(k => { comp[CARDS[k].k]++; });
+  return { n, v, comp, avg: n ? (d.reduce((a, k) => a + CARDS[k].cost, 0) / n).toFixed(1) : '0.0', cnds: v.ok ? CNDS.filter(c => cndDeckCheck(c, d).ok) : [] };
+}
+function presetSlotHTML(i) {
+  const info = presetInfo(i), act = presetActive() === i, empty = !info.n;
+  return `<div class="mx-pslot ${act ? 'on' : ''}">
+    <div class="mx-ps-h"><b>${i + 1}. ${esc(presetName(i))}</b>${act ? '<em>กำลังใช้งาน</em>' : ''}<button class="mx-mini" data-act="presetRename" data-i="${i}">✏ ตั้งชื่อ</button></div>
+    ${empty ? '<small>ช่องว่าง — จัดเด็คแล้วกดบันทึกลงช่องนี้ หรือใช้ Auto-Build ลงช่อง</small>'
+      : `<small>🃏 ${info.n}/${CONFIG.deck.size} · ยูนิต/ไอเทม/สถานที่ ${info.comp.m}/${info.comp.i}/${info.comp.f} · Cost เฉลี่ย ${info.avg}</small>
+    <small style="color:${info.v.ok ? '#8fe08f' : '#ff9d84'}">${info.v.ok ? '✔ พร้อมเข้าเล่นทุกโหมด' : '⚠ ' + esc(info.v.errs.slice(0, 2).join(' · '))}</small>
+    <small>🎯 ผ่านเงื่อนไขโหมดท้าทาย: ${info.cnds.length ? info.cnds.map(c => c.icon).join(' ') : (info.v.ok ? 'ยังไม่ตรงด่านไหน' : '—')}</small>`}
+    <div class="mx-row"><button class="mx-btn alt" data-act="presetSave" data-i="${i}">💾 บันทึกเด็คปัจจุบันลงช่องนี้</button>${empty ? '' : `<button class="mx-btn" data-act="presetLoad" data-i="${i}">📂 โหลดเด็คนี้ขึ้นมาแก้ไข/ใช้งาน</button>`}</div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="presetAuto" data-i="${i}">🎲 Auto-Build ลงช่องนี้</button>${empty ? '' : `<button class="mx-btn red" data-act="presetClear" data-i="${i}">🗑 ล้างช่อง</button>`}</div></div>`;
+}
+const presetsHTML = () => `<section class="mx-panel"><h3>💾 บันทึกเด็ค <small>(${PRESET_N} ช่อง)</small></h3>
+  <small class="mx-dim-t">เก็บเด็คไว้สลับใช้ในแต่ละโหมด — โหลดแล้วเด็คปัจจุบันจะถูกแทนที่ · Auto-Build ลงช่องจะไม่แตะเด็คปัจจุบัน</small>
+  ${Array.from({ length: PRESET_N }, (_, i) => presetSlotHTML(i)).join('')}</section>`;
+function presetBarHTML(ctx, c) {                            // แถบเลือกเด็คก่อนเข้าเล่น (ctx = หน้าที่ต้องรีเฟรชหลังเปลี่ยนเด็ค · c = เควสต์ท้าทาย (ถ้ามี) เพื่อตรวจเงื่อนไข)
+  if (!S.presets.some(p => p.deck.length)) return '';
+  const act = presetActive();
+  return `<div class="mx-pbar"><small>🃏 เลือกเด็คที่ใช้ (บันทึกไว้):</small>${S.presets.map((p, i) => {
+    if (!p.deck.length) return `<button class="mx-pchip empty" disabled>${i + 1}. ว่าง</button>`;
+    const ok = validateDeck(p.deck).ok && (!c || cndDeckCheck(c, p.deck).ok);
+    return `<button class="mx-pchip ${act === i ? 'on' : ''} ${ok ? '' : 'bad'}" data-act="presetUse" data-i="${i}" data-ctx="${ctx}">${i + 1}. ${esc(presetName(i))}<em>${c ? (ok ? '✔' : '⚠') : p.deck.length}</em></button>`;
+  }).join('')}</div>`;
+}
+const presetSaveRow = ctx => `<div class="mx-pbar"><small>💾 บันทึกเด็คปัจจุบันลงช่อง (เก็บเด็คที่ Auto-Build ไว้ใช้ภายหลัง):</small>${Array.from({ length: PRESET_N }, (_, i) => `<button class="mx-pchip" data-act="presetSave" data-i="${i}" data-ctx="${ctx}">ช่อง ${i + 1}</button>`).join('')}</div>`;
+function presetRefresh(ctx) {                               // รีเฟรชหน้า/หน้าต่างที่เรียกใช้ หลังเปลี่ยนเด็ค
+  if (!ctx) { renderView(true); return; }
+  const [k, id] = ctx.split(':');
+  if (k === 'cnd') openModal(cndDetailHTML(+id));
+  else if (k === 'quest') openModal(questDetailHTML(+id));
+  else if (k === 'diff') openModal(diffHTML());
+  else if (k === 'mode') openModal(modeHTML());
+  else if (k === 'need') openModal(validateDeck(S.deck).ok ? modeHTML() : needDeckHTML());
+  else renderView(true);
+}
+function presetSave(i) {
+  const p = S.presets[i]; if (!p) return;
+  if (!S.deck.length) { toast('เด็คปัจจุบันว่างอยู่ — ไม่มีอะไรให้บันทึก'); return; }
+  if (p.deck.length && presetActive() !== i && !confirm('บันทึกทับเด็คเดิมในช่อง ' + (i + 1) + ' ?')) return;
+  p.deck = S.deck.slice(); p.at = Date.now(); save();
+  toast(`บันทึกลงช่อง ${i + 1} แล้ว (${p.deck.length}/${CONFIG.deck.size}${validateDeck(p.deck).ok ? '' : ' · ยังไม่ครบ/ไม่ถูกกฎ'})`);
+}
+function presetApply(i) {                                   // ใส่เด็คในช่องเป็นเด็คปัจจุบัน (ตัดใบที่เกินคลัง/โควตา) → คืนจำนวนใบที่ตัดทิ้ง · -1 = ช่องว่าง
+  const p = S.presets[i]; if (!p || !p.deck.length) return -1;
+  const cnt = {}, out = [];
+  p.deck.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; if (cnt[k] <= Math.min(S.owned[k] || 0, copyLimit(k))) out.push(k); });
+  S.deck = out; save();
+  return p.deck.length - out.length;
+}
+function presetMsg(i, dr) { return `โหลดเด็คช่อง ${i + 1} "${presetName(i)}" แล้ว${dr > 0 ? ` · ตัดการ์ดที่ไม่มีในคลัง ${dr} ใบ` : ''}${validateDeck(S.deck).ok ? '' : ' · เด็คยังไม่ครบ/ไม่ถูกกฎ'}`; }
+function presetLoad(i) { const dr = presetApply(i); if (dr < 0) { toast('ช่องนี้ยังว่างอยู่'); return; } renderView(true); toast(presetMsg(i, dr)); }
+function presetUse(i, ctx) { const dr = presetApply(i); if (dr < 0) return; presetRefresh(ctx); toast(presetMsg(i, dr)); }
+function presetRename(i) {
+  const p = S.presets[i]; if (!p) return;
+  const n = prompt('ตั้งชื่อเด็คช่อง ' + (i + 1) + ' (สูงสุด 16 ตัวอักษร)', p.name || presetName(i)); if (n === null) return;
+  p.name = n.trim().slice(0, 16); save(); renderView(true);
+}
+function presetClear(i) {
+  const p = S.presets[i]; if (!p || !p.deck.length) return;
+  if (!confirm('ล้างเด็คในช่อง ' + (i + 1) + ' "' + presetName(i) + '" ?')) return;
+  p.deck = []; p.at = 0; save(); renderView(true); toast('ล้างช่อง ' + (i + 1) + ' แล้ว');
+}
+function presetAuto(i) {                                    // Auto-Build ลงช่อง: สร้างด้วยระบบเดิม แล้วเก็บลงช่อง โดยไม่เปลี่ยนเด็คปัจจุบัน
+  const p = S.presets[i]; if (!p) return;
+  if (p.deck.length && !confirm('Auto-Build ทับเด็คเดิมในช่อง ' + (i + 1) + ' ?')) return;
+  const old = S.deck.slice(), r = autoBuild('balanced'), built = S.deck.slice(), ok = validateDeck(built).ok;
+  S.deck = old;
+  if (!built.length) { toast('คลังการ์ดยังไม่พอสำหรับ Auto-Build'); return; }
+  p.deck = built; p.at = Date.now(); save(); renderView(true);
+  toast(ok ? `Auto-Build ลงช่อง ${i + 1} แล้ว (${r.n}/${CONFIG.deck.size})` : `คลังการ์ดยังไม่พอ — ได้ ${r.n} ใบ บันทึกลงช่อง ${i + 1} แล้ว`);
+}
+function presetCss() {
+  const css = document.createElement('style'); css.id = 'mx-preset-css';
+  css.textContent = `#mhx .mx-pslot{margin:8px 0;padding:10px;border-radius:12px;border:1px solid #7a622666;background:linear-gradient(#1c2616,#10150c);display:flex;flex-direction:column;gap:4px}
+#mhx .mx-pslot.on{border-color:#8fe08f;box-shadow:0 0 10px #8fe08f33}
+#mhx .mx-ps-h{display:flex;align-items:center;gap:8px}#mhx .mx-ps-h b{color:#f0cf72;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#mhx .mx-ps-h em{font-style:normal;font-size:10px;color:#8fe08f;border:1px solid #8fe08f88;border-radius:8px;padding:0 6px;white-space:nowrap}
+#mhx .mx-pslot small{font-size:11.5px;opacity:.88}
+#mhx .mx-pbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}#mhx .mx-pbar small{width:100%;opacity:.75;font-size:11px}
+#mhx .mx-pchip{display:flex;align-items:center;gap:5px;padding:4px 10px;border-radius:14px;border:1px solid #7a6226aa;background:#0007;color:#e8e2cf;font-size:12px;font-weight:700;cursor:pointer;max-width:48%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#mhx .mx-pchip em{font-style:normal;font-size:10px;opacity:.75}
+#mhx .mx-pchip.on{border-color:#8fe08f;color:#8fe08f;background:#12281a}#mhx .mx-pchip.bad{border-color:#d0452f88;color:#ff9d84}#mhx .mx-pchip.empty{opacity:.4}`;
+  document.head.appendChild(css);
+}
+
+/* =====================================================================
    ELDER DRAGON RAID — เรดบอส Alatreon จ้าวแห่งธาตุ (12 เทิร์น · 3 เฟสธาตุ · วัดดาเมจรวม)
    บอสเป็นการ์ดยูนิตกลางสนามฝั่งศัตรู (HP 99,999 ตายไม่ได้) → ดาเมจที่ลดจาก HP บอส = คะแนน
    ===================================================================== */
@@ -1066,7 +1169,7 @@ const RAID_FAT = {
   hp: 99999, turns: 12,
   weakMul: 1, downMul: 1, breakMul: .2, blightPct: 0,
   goldPerDmg: .3, goldCap: 3000,
-  headBreak: 2200, headDeadline: 8,                 // ดาเมจรวมที่ต้องทำให้ถึงภายในเทิร์น 8 (ก่อนเข้าเทิร์น 9)
+  headBreak: 1500, headDeadline: 8,                 // ดาเมจรวมที่ต้องทำให้ถึงภายในเทิร์น 8 (ก่อนเข้าเทิร์น 9)
   ults: { 4: 'Dragonfire Breath', 8: 'Crimson Inferno', 12: 'Black Flame Annihilation' },
   p3: {                                             // ตัวคูณของเฟส 3 ตามผลการเบรกหัว
     broken: { dmg: .55, strikes: 2, burnC: .3, burnA: .5, esc: .3, tickU: 0, tickH: 0 },
@@ -1170,6 +1273,7 @@ function raidHTML() {
           <div class="mx-chips">${chips.join('')}</div>
           <p class="mx-desc">เอาชีวิตรอดให้ครบ ${C.turns} เทิร์นและทำดาเมจรวมให้ได้มากที่สุด — คะแนน = ดาเมจที่ทำใส่บอส</p>
           <p class="mx-desc" style="color:#f0cf72">${esc(C.blurb)}</p></div></div>
+      ${presetBarHTML('raid')}
       <div class="mx-battle-wrap"><button class="mx-battle ${v.ok ? '' : 'locked'}" data-act="raidStart"><span>⚔</span> เข้าสู่การล่า ${esc(C.name)}</button>
         <div class="mx-deckline ${v.ok ? 'ok' : 'warn'}">${v.ok ? `✔ เด็คพร้อม (${S.deck.length}/${CONFIG.deck.size})` : `⚠ ต้องจัดเด็คให้ครบ ${CONFIG.deck.size} ใบและถูกกฎก่อน`}<button class="mx-link" data-act="nav" data-p="deck">จัดเด็ค ›</button></div></div>
     </section>
@@ -1665,6 +1769,7 @@ function deckHTML() {
       <div class="mx-grid mx-grid-s">${uniq.length ? uniq.map(k => tileHTML(k, { count: cnt[k] })).join('') : '<div class="mx-empty">ยังไม่มีการ์ดในเด็ค — แตะการ์ดด้านล่างเพื่อเพิ่ม</div>'}</div>
       <div class="mx-row"><button class="mx-btn alt" data-act="autofill">🎲 จัดเด็คอัตโนมัติ</button><button class="mx-btn red" data-act="cleardeck">🗑 ล้างเด็ค</button></div>
     </section>
+    ${presetsHTML()}
     <section class="mx-panel">
       <h3>คลังการ์ดที่มี <small>(${pool.length} ใบ)</small></h3>
       ${nNew ? `<div class="mx-newhint">🆕 การ์ดใหม่ ${nNew} ใบ อยู่บนสุด — แตะดูรายละเอียดเพื่อเอาป้ายออก</div>` : ''}
@@ -2018,7 +2123,7 @@ function uiSfxKind(action, el) {
   if (action === 'rvflip') return 'card';
   if (['rvopen', 'rvall', 'rvdone'].includes(action)) return 'menu';
   if (action === 'add') return 'deckAdd';
-  if (action === 'rem' || action === 'cleardeck' || action === 'autobuild' || action === 'cndAuto') return 'deckChange';
+  if (action === 'rem' || action === 'cleardeck' || action === 'autobuild' || action === 'cndAuto' || action === 'presetLoad' || action === 'presetUse' || action === 'presetAuto') return 'deckChange';
   if (action === 'autofill') return 'menu';
   if (['inspect','shopview','setshow','pickShow'].includes(action)) return 'card';
   if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff','modeCnd','cndPick','raidPick'].includes(action)) return 'menu';
@@ -2111,6 +2216,7 @@ function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-ru
 function modeHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
   return `<div class="mx-mh"><h3>⚔ เลือกโหมดเล่น</h3><button class="mx-x" data-act="close">✕</button></div>
+    ${presetBarHTML('mode')}
     <button class="mx-mode" data-act="modeAI"><b>🤖</b><span><strong>เล่นคนเดียว (VS AI)</strong><small>ต่อสู้กับ AI · เลือกระดับความยากได้</small></span></button>
     <button class="mx-mode" data-act="modeQuest"><b>🗺</b><span><strong>โหมดด่านล่า (Hunt Quests)</strong><small>ผ่านด่าน 1★–5★ สู้บอสประจำด่าน · รับรางวัลผ่านด่านครั้งแรก</small><small class="mx-rw">ผ่านแล้ว ${questDone()}/${QUESTS.length} ด่าน</small></span></button>
     <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>
@@ -2120,6 +2226,7 @@ function modeHTML() {
 function diffHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
   return `<div class="mx-mh"><h3>🤖 เลือกระดับความยาก</h3><button class="mx-x" data-act="close">✕</button></div>
+    ${presetBarHTML('diff')}
     ${Object.keys(B.levels).map(k => { const L = B.levels[k];
       return `<button class="mx-mode mx-lv ${k === lastLevel ? 'last' : ''}" data-act="pickDiff" data-lv="${k}"><b>${L.icon}</b>
         <span><strong>${esc(L.name)}</strong><small>${esc(L.desc)}</small>
@@ -2359,6 +2466,7 @@ function needDeckHTML() {
   return `<div class="mx-mh"><h3>🃏 ยังเข้าเกมไม่ได้</h3><button class="mx-x" data-act="close">✕</button></div>
     <p class="mx-desc">ต้องจัดเด็คในคลังให้ครบ <b>${CONFIG.deck.size} ใบ</b> และถูกกฎก่อน จึงจะเริ่มเล่นได้</p>
     <ul class="mx-ul">${er}</ul>
+    ${presetBarHTML('need')}
     <div class="mx-row">${Object.keys(S.owned).length ? '' : '<button class="mx-btn alt" data-act="nav" data-p="gacha">✨ ไปสุ่มกาชา</button>'}<button class="mx-btn" data-act="nav" data-p="deck">ไปจัดเด็ค</button></div>`;
 }
 
@@ -2413,6 +2521,12 @@ function act(a, d, el) {
       toast(ok ? `จัดเด็คแบบ${AB_MODES[d.m]}แล้ว (${r.n}/${CONFIG.deck.size})${d.m === 'new' && r.core ? ` · ใช้การ์ดใหม่ ${r.core} ใบ` : ''}` : `คลังการ์ดยังไม่พอสำหรับเด็คครบ ${CONFIG.deck.size} ใบ — ได้ ${r.n} ใบ`);
       break; }
     case 'cleardeck': S.deck = []; save(); renderView(true); break;
+    case 'presetSave': presetSave(+d.i); presetRefresh(d.ctx); break;
+    case 'presetLoad': presetLoad(+d.i); break;
+    case 'presetUse': presetUse(+d.i, d.ctx); break;
+    case 'presetRename': presetRename(+d.i); break;
+    case 'presetClear': presetClear(+d.i); break;
+    case 'presetAuto': presetAuto(+d.i); break;
     case 'banner': UI.gacha.banner = d.v; renderView(true); break;
     case 'pull': doPull(+d.n); break;
     case 'rates': openModal(ratesHTML()); break;
@@ -2446,6 +2560,7 @@ const CSS = `
 #mhx small{opacity:.75}
 /* top bar */
 #mx-top{display:flex;align-items:center;gap:8px;padding:8px 10px;background:linear-gradient(#1b2415,#10150c);border-bottom:1px solid #7a6226}
+#mx-top{overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;scrollbar-width:none}#mx-top::-webkit-scrollbar{display:none}#mx-top>*{flex:none}   /* แถบโปรไฟล์/เงินล้นจอ → เลื่อนซ้ายขวาได้ */
 .mx-name{font-weight:700;color:#c9a24b;max-width:34%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #mhx .mx-profile-top{display:flex;align-items:center;gap:7px;min-width:0;text-align:left}
 #mhx .mx-avatar{display:block;object-fit:contain;flex:none;background:#080a08;border:1px solid #b18b42;border-radius:50%;box-shadow:0 2px 8px #0009}
@@ -3054,7 +3169,7 @@ function showReward(res, g) {
 
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); buildGate();
+  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
   window.MHUI = API;
