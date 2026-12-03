@@ -215,7 +215,7 @@ function playCard0(p,i,slot,tgt){
    sfx('engbuff');log('Lifepowder: ฮีลยูนิตฝั่งเรา '+al.length+' ตัว (รวม +'+tot+')');
   }else if(key=='sbb'){
    /* Small Barrel Bomb: ดาเมจ 1 ยูนิตฝั่งตรงข้าม — ไม่ระบุเป้า(AI) = สุ่ม */
-   var en=tgt&&tgt.o==1-p&&slotOf(tgt)>=0?[tgt]:units(1-p);if(!en.length)return false;
+   var en=tgt?(tgt.o==1-p&&slotOf(tgt)>=0?[tgt]:[]):units(1-p);if(!en.length)return false;
    var bt=en[R(en.length)],bs=slotOf(bt),bd=c.dmg||50;
    log('Small Barrel Bomb ระเบิดใส่ '+CARDS[bt.key].n+' ('+bd+')');
    var bde=document.querySelector('.slot[data-o="'+bt.o+'"][data-s="'+bs+'"]');if(bde){var bdr=bde.getBoundingClientRect();fxq.push({t:'boom',o:bt.o,rect:{left:bdr.left,top:bdr.top,width:bdr.width,height:bdr.height}})}
@@ -226,7 +226,7 @@ function playCard0(p,i,slot,tgt){
    /* Rare Steak +1 / Well-Done Steak +2 : เพิ่ม AP ในเทิร์นนี้ (G.ap) */
    var n=c.ap||1;G.ap+=n;fl(p,-1,'+'+n+' AP','y pop');fxq.push({t:'apfx',o:p});sfx('engbuff');log(c.n+' \u2192 AP +'+n+' (เทิร์นนี้)');
   }else if(key=='fb'){
-  var en=tgt&&tgt.o==1-p&&slotOf(tgt)>=0?[tgt]:units(1-p);if(!en.length)return false;
+  var en=tgt?(tgt.o==1-p&&slotOf(tgt)>=0?[tgt]:[]):units(1-p);if(!en.length)return false;
   var t=en[R(en.length)];if(t.__raidBoss){fl(t.o,slotOf(t),'🛡 ไม่ติดสถานะ','y pop');log('Flash Bomb: '+CARDS[t.key].n+' ไม่ติดสตั้น')}else{t.stun=1;applyFlashEffect(t);fl(t.o,slotOf(t),'💫 สตั้น','y');log('Flash Bomb สตั้น '+CARDS[t.key].n)}
  }
  P.cost-=ec;P.hand.splice(i,1);return true;
@@ -242,7 +242,7 @@ function dmgUnit(t,d,src,raw){
   if(!(src&&src.pierce)){/* Goss Harag (บัพน้ำแข็ง): ทะลุ DEF และโล่ป้องกัน */
   d=Math.round(d*(1-stats(t).df/100));var ar0=t.ar||0,ab=Math.min(ar0,d);t.ar=ar0-ab;if(t.fsh)t.fsh=Math.min(t.fsh,t.ar);d-=ab;if(t.shOn&&ar0>0&&t.ar<=0){t.shOn=0;shBk=t}}
  }
- fl(t.o,slotOf(t),'-'+d,'r');t.hp-=d;
+ fl(t.o,slotOf(t),'-'+d,'r');t.hp=Math.max(0,(Number(t.hp)||0)-Math.max(0,Number(d)||0));
  if(t.hp<=0&&t.und){t.und=0;t.hp=1;fl(t.o,slotOf(t),'\u267b \u0e23\u0e2d\u0e14\u0e15\u0e32\u0e22!','y pop');fxq.push({t:'und',o:t.o,s:slotOf(t)});log(CARDS[t.key].n+' \u0e23\u0e2d\u0e14\u0e15\u0e32\u0e22\u0e14\u0e49\u0e27\u0e22 Fanged Beast!')}
  if(t.hp<=0){var de=document.querySelector('.slot[data-o="'+t.o+'"][data-s="'+slotOf(t)+'"]');if(de){var dr=de.getBoundingClientRect();fxq.push({t:'k',rect:{left:dr.left,top:dr.top,width:dr.width,height:dr.height},src:de.cloneNode(true)})}G.p[t.o].b[slotOf(t)]=null;log(CARDS[t.key].n+' ถูกทำลาย');onDeath(t)}
  if(shBk&&alive(shBk))barBreak(shBk);
@@ -1209,7 +1209,7 @@ $('#hand').addEventListener('click',function(e){
  if(effCost(0,key)>G.p[0].cost){log('Cost ไม่พอ');sel=null}
  else if(c.k=='m')sel={k:'h',i:i};
  else if(c.k=='i'&&c.self){sel=(sel&&sel.k=='f'&&sel.i==i)?null:{k:'f',i:i}}
- else if(c.k=='i'){var sd=(key=='pot'||key=='mpot'||key=='xpot'||c.ally)?0:1;if(sel&&sel.k=='t'&&sel.i==i)sel=null;else if(!units(sd).length){log('ไม่มีเป้าหมายให้ใช้การ์ดนี้');sel=null}else sel={k:'t',i:i,side:sd}}
+ else if(c.k=='i'){var allyItem=['pot','mpot','xpot','dpow','apow','lpow'].indexOf(key)>=0||c.ally===1||c.target==='ally';var enemyItem=['fb','sbb'].indexOf(key)>=0||c.target==='enemy';var sd=enemyItem?1:(allyItem?0:1);if(sel&&sel.k=='t'&&sel.i==i)sel=null;else if(!units(sd).length){log('ไม่มีเป้าหมายให้ใช้การ์ดนี้');sel=null}else sel={k:'t',i:i,side:sd}}
  else if(c.k=='f'&&G.frz&&!G.fld){log('❄ การ์ดสถานที่ถูกแช่แข็งอยู่ วางการ์ดสถานที่ทับไม่ได้จนกว่าจะละลาย');sel=null}
  else{sel=(sel&&sel.k=='f'&&sel.i==i)?null:{k:'f',i:i}}
  render();
