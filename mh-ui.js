@@ -381,7 +381,7 @@ function normalizeS() {
   ensureDaily();
   save();
 }
-function save() { try { achSyncSeen(); } catch (e) {} try { localStorage.setItem(CONFIG.saveKey, JSON.stringify(S)); } catch (e) {} cloudPush(); }
+function save() { if (sbxOn()) return; try { achSyncSeen(); } catch (e) {} try { localStorage.setItem(CONFIG.saveKey, JSON.stringify(S)); } catch (e) {} cloudPush(); }
 
 /* ---- DAILY LOGIN & MISSIONS ---- */
 const DAILY_MISSIONS = [
@@ -651,7 +651,7 @@ function startQuest(id) {
   const q = QUESTS.find(x => x.id === id); if (!q) return;
   if (!questUnlocked(id)) { toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); return; }
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
-  CHAL = null; QUEST = q; RAID_ON = false; CND = null; closeModal(); API.hide();
+  sbxLeave(); CHAL = null; QUEST = q; RAID_ON = false; CND = null; closeModal(); API.hide();
   try { if (typeof window.startGame === 'function') window.startGame(); }
   catch (e) { console.error('[MHUI] startGame error', e); QUEST = null; API.show(); }
 }
@@ -809,7 +809,7 @@ function startCnd(id) {
   const c = cndOf(id); if (!c) return;
   const base = validateDeck(S.deck), chk = cndDeckCheck(c, S.deck);
   if (!base.ok || !chk.ok) { openModal(cndMismatchHTML(c, chk, base)); return; }   // ตรวจเด็คก่อนเริ่มสู้
-  CHAL = null; QUEST = null; RAID_ON = false; CND = c; closeModal(); API.hide();
+  sbxLeave(); CHAL = null; QUEST = null; RAID_ON = false; CND = c; closeModal(); API.hide();
   try { if (typeof window.startGame === 'function') window.startGame(); }
   catch (e) { console.error('[MHUI] startGame error', e); CND = null; API.show(); }
 }
@@ -979,6 +979,7 @@ function achClaim(id) {
   if (auto) raidTitleSync();
   renderView(true);
   toast(`🏅 ปลดล็อกฉายา «${a.title}»${auto ? ' และสวมให้แล้ว' : ''}`);
+  gfSfx('achv'); gfBanner('🏅 ปลดล็อกฉายา «' + esc(a.title) + '»');
 }
 function achEquip(id) {
   const a = titleOf(id); if (!a || !S.ach.claimed[a.id]) return toast('ยังไม่ได้ปลดล็อกฉายานี้');
@@ -986,7 +987,7 @@ function achEquip(id) {
 }
 function achUnequip() { S.ach.title = ''; save(); raidTitleSync(); try { renderTop(); } catch (e) {} renderView(true); toast('ถอดฉายาแล้ว'); }
 async function raidTitleSync() {                           // อัปเดตฉายาในตารางอันดับของทุกบอสที่เคยส่งคะแนนแล้ว
-  if (!AUTH.fs || !AUTH.db || !AUTH.user) return;
+  if (sbxOn() || !AUTH.fs || !AUTH.db || !AUTH.user) return;
   for (const c of Object.values(RAIDS)) {
     if (!(rsOf(c).sub > 0)) continue;
     try { await AUTH.fs.setDoc(AUTH.fs.doc(AUTH.db, c.lb, AUTH.user.uid), { title: achTitleId() }, { merge: true }); lbOf(c).at = 0; }
@@ -1136,6 +1137,392 @@ function presetCss() {
 }
 
 /* =====================================================================
+   GAME FEEL — เสียงเอฟเฟกต์สังเคราะห์ (Web Audio ไม่ใช้ไฟล์เสียง) + ภาพกระแทก (Screen Shake / แฟลช / ตัวเลขดาเมจคริเด้ง)
+   ใช้ AudioContext และปุ่มปิดเสียง (muted) เดียวกับตัวเกม · เล่นแบบไม่บล็อกจังหวะ: ทุกอย่างเป็น Web Audio/WAAPI สั้น ๆ ไม่ใช้ลูป/ไม่แตะ layout
+   ===================================================================== */
+const GF = { t: {}, reduce: false, critAt: 0, shakeUntil: 0, shakeLv: 0 };
+try { GF.reduce = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); } catch (e) {}
+function gfCtx() {
+  try {
+    if (window.muted) return null;
+    if (typeof window.initAudio === 'function') window.initAudio();
+    const c = window.AC; if (!c) return null;
+    if (c.state === 'suspended' && c.resume) c.resume().catch(() => {});
+    if (!c.__gf) {                                              // สร้างครั้งเดียว: มาสเตอร์ + คอมเพรสเซอร์กันเสียงแตก + บัฟเฟอร์นอยส์ใช้ซ้ำ
+      const m = c.createGain(), comp = c.createDynamicsCompressor();
+      m.gain.value = .85; comp.threshold.value = -16; comp.ratio.value = 5; comp.attack.value = .003; comp.release.value = .18;
+      m.connect(comp); comp.connect(c.destination);
+      const len = Math.floor(c.sampleRate * 2), nb = c.createBuffer(1, len, c.sampleRate), d = nb.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      c.__gf = { out: m, noise: nb };
+    }
+    return c;
+  } catch (e) { return null; }
+}
+const GF_GAP = { crit: 70, gauge: 300 };                        // ระยะห่างขั้นต่ำต่อชนิดเสียง (ms) กันซ้อนถี่เกิน
+function gfSfx(kind) {
+  const now = performance.now();
+  if (GF.t[kind] && now - GF.t[kind] < (GF_GAP[kind] || 400)) return;
+  GF.t[kind] = now;
+  const c = gfCtx(); if (!c) return;
+  try {
+    const t0 = c.currentTime + .005, out = c.__gf.out;
+    const tone = (f0, at, dur, vol, type, f1) => {
+      const o = c.createOscillator(), g = c.createGain();
+      o.type = type || 'sine'; o.frequency.setValueAtTime(f0, t0 + at);
+      if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t0 + at + dur);
+      g.gain.setValueAtTime(.0001, t0 + at); g.gain.exponentialRampToValueAtTime(vol, t0 + at + Math.min(.012, dur * .3)); g.gain.exponentialRampToValueAtTime(.0001, t0 + at + dur);
+      o.connect(g); g.connect(out); o.start(t0 + at); o.stop(t0 + at + dur + .03);
+    };
+    const noise = (at, dur, vol, f0, f1, type) => {
+      const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
+      s.buffer = c.__gf.noise; f.type = type || 'bandpass'; f.Q.value = 1;
+      f.frequency.setValueAtTime(f0, t0 + at); f.frequency.exponentialRampToValueAtTime(Math.max(40, f1), t0 + at + dur);
+      g.gain.setValueAtTime(vol, t0 + at); g.gain.exponentialRampToValueAtTime(.0001, t0 + at + dur);
+      s.connect(f); f.connect(g); g.connect(out); s.start(t0 + at, Math.random() * 1.5, dur + .03);
+    };
+    const sparkle = (n, at, gap, vol) => { for (let i = 0; i < n; i++) tone(1600 + Math.random() * 2800, at + i * gap, .13, vol, 'triangle', 700); };
+    if (kind === 'crit') {                                       // โจมตีติดคริติคอล: เสียงฟันกระทบโลหะ + ตุบหนัก
+      noise(0, .08, .55, 6000, 3000, 'highpass'); tone(2400, 0, .16, .16, 'triangle', 3600); tone(1200, 0, .1, .14, 'sawtooth', 400);
+      tone(170, 0, .14, .55, 'sine', 60); tone(3200, .06, .2, .07, 'sine', 4200);
+    } else if (kind === 'gauge') {                               // เกจเบรกเต็ม
+      tone(1319, 0, .18, .16, 'sine'); tone(1760, .09, .28, .16, 'sine'); tone(2637, .09, .2, .06, 'triangle');
+    } else if (kind === 'break') {                               // เบรกท่าบอสสำเร็จ: เกราะแตก
+      noise(0, .38, .6, 2600, 300); tone(150, 0, .5, .55, 'sawtooth', 42); tone(70, 0, .55, .7, 'sine', 30);
+      sparkle(6, .03, .035, .07); tone(660, .12, .35, .1, 'square', 330);
+    } else if (kind === 'headbreak') {                           // เบรกส่วนหัวบอส: กะโหลกร้าว + แตก + ระฆังสำเร็จ
+      noise(0, .5, .7, 3200, 200); tone(900, 0, .6, .3, 'sawtooth', 60); tone(60, .04, 1, .85, 'sine', 26);
+      noise(0, .12, .5, 5000, 2500, 'highpass'); noise(.22, .18, .4, 4000, 900); noise(.38, .22, .4, 3000, 500);
+      sparkle(8, .05, .045, .06); tone(392, .45, .9, .12, 'sine'); tone(523, .5, .9, .12, 'sine'); tone(784, .55, 1, .12, 'sine');
+    } else if (kind === 'phase') {                               // เข้าเฟสใหม่/เปลี่ยนร่าง: เสียงต่ำไต่ขึ้น แล้วกระแทก
+      tone(55, 0, 1.1, .45, 'sawtooth', 120); tone(82, 0, 1.1, .35, 'square', 170); noise(0, 1, .35, 150, 2800, 'lowpass');
+      tone(70, .95, .7, .85, 'sine', 28); noise(.95, .45, .6, 2200, 200); tone(1200, .95, .35, .08, 'triangle', 300);
+    } else if (kind === 'achv') {                                // ปลดล็อกความสำเร็จ/ฉายา: อาร์เปจโจ + ประกาย
+      [523, 659, 784, 1047].forEach((f, i) => { tone(f, i * .11, .32, .18, 'triangle'); tone(f * 2, i * .11, .2, .05, 'sine'); });
+      tone(1047, .46, .8, .14, 'sine'); tone(1319, .46, .8, .12, 'sine'); tone(1568, .46, .9, .1, 'sine');
+      [2093, 2637, 3136, 2349].forEach((f, i) => tone(f, .5 + i * .07, .25, .045, 'sine'));
+    } else if (kind === 'win') {                                 // ชนะ: แตรชัยชนะสั้น ๆ
+      [392, 523, 659, 784].forEach((f, i) => { tone(f, i * .13, .28, .09, 'square'); tone(f / 2, i * .13, .28, .1, 'sawtooth'); });
+      tone(1047, .55, 1, .1, 'square'); tone(784, .55, 1, .1, 'sawtooth'); tone(523, .55, 1, .1, 'sawtooth');
+      noise(.55, .25, .18, 5000, 3000, 'highpass'); tone(130, .55, .6, .45, 'sine', 60);
+    } else if (kind === 'lose') {                                // แพ้: โน้ตไหลลง + เสียงต่ำหม่น
+      [330, 294, 262].forEach((f, i) => tone(f, i * .24, .3, .17, 'triangle', f * .97));
+      tone(98, .74, 1.3, .28, 'sawtooth', 70); tone(65, .74, 1.3, .3, 'sine', 40); noise(.74, .9, .12, 300, 120, 'lowpass');
+    }
+  } catch (e) {}
+}
+function gfShake(level) {                                        // สั่นกระดานต่อสู้ (WAAPI คุณสมบัติ translate แยกจาก transform เดิม — ไม่ชนกับแอนิเมชันอื่น)
+  if (GF.reduce) return;
+  const now = performance.now();
+  if (now < GF.shakeUntil && level <= GF.shakeLv) return;
+  const amp = [0, 3, 6, 10][level] || 3, dur = [0, 240, 380, 560][level] || 240, n = 9, fr = [];
+  GF.shakeUntil = now + dur; GF.shakeLv = level;
+  for (let i = 0; i < n; i++) { const k = 1 - i / n; fr.push({ translate: ((i % 2 ? 1 : -1) * amp * k * (.6 + Math.random() * .4)).toFixed(1) + 'px ' + ((i % 3 ? -1 : 1) * amp * .6 * k * Math.random()).toFixed(1) + 'px' }); }
+  fr.push({ translate: '0px 0px' });
+  ['eboard', 'pboard', 'eb', 'pb', 'mx-raidhud'].forEach(id => { const el = document.getElementById(id); if (el && el.animate) try { el.animate(fr, { duration: dur, easing: 'linear' }); } catch (e) {} });
+}
+function gfFlash(color, ms) {                                    // แสงวาบเต็มจอ (ไม่ขวางการกด)
+  if (GF.reduce) return;
+  const el = document.createElement('div'), d = ms || 650;
+  el.style.cssText = 'position:fixed;inset:0;z-index:89;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,' + color + '66,' + color + '22 55%,transparent 80%)';
+  document.body.appendChild(el);
+  try { const a = el.animate([{ opacity: 0 }, { opacity: 1, offset: .18 }, { opacity: 0 }], { duration: d, easing: 'ease-out' }); a.onfinish = () => el.remove(); } catch (e) {}
+  setTimeout(() => el.remove(), d + 300);
+}
+function gfBanner(html) {                                        // ป้ายแจ้งปลดล็อกกลางบน
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;left:50%;top:calc(70px + env(safe-area-inset-top,0px));translate:-50% 0;z-index:95;pointer-events:none;padding:8px 16px;border-radius:14px;border:1px solid #f0cf72;background:linear-gradient(#3a2b0a,#171006);color:#ffe9a8;font-weight:800;font-size:14px;box-shadow:0 0 18px #f0b24a88;white-space:nowrap;opacity:0';
+  el.innerHTML = html; document.body.appendChild(el);
+  try { const a = el.animate([{ opacity: 0, transform: 'translateY(-14px) scale(.9)' }, { opacity: 1, transform: 'translateY(0) scale(1.05)', offset: .15 }, { opacity: 1, transform: 'translateY(0) scale(1)', offset: .8 }, { opacity: 0, transform: 'translateY(-8px)' }], { duration: 2400, easing: 'ease-out' }); a.onfinish = () => el.remove(); } catch (e) {}
+  setTimeout(() => el.remove(), 2800);
+}
+function gfPhase(ph) {                                           // เข้าเฟสใหม่ของบอสเรด (Alatreon เปลี่ยนธาตุ / Fatalis เข้าเฟสเพลิง)
+  const cols = RAID.kind === 'fatalis' ? ['#ff5a2a', '#ff7a1a', '#5b6bff'] : ['#ff6a2a', '#9fe3ff', '#b04cff'];
+  gfSfx('phase'); gfShake(2); gfFlash(cols[ph] || '#ffffff', 800);
+}
+function gfEnd(res, g) {                                         // จบการต่อสู้: ชนะ/แพ้ (เรดบอส: รอดครบเทิร์น = ชนะ)
+  if (!g || g._gfEnd) return; g._gfEnd = 1;
+  let k = res === 'win' ? 'win' : res === 'lose' ? 'lose' : null;
+  if (g._mxRaid && g.raid && res !== 'surrender') k = g.raid.completed ? 'win' : 'lose';
+  if (!k) return;
+  gfSfx(k);
+  if (k === 'win') gfFlash('#ffd24a', 900); else gfFlash('#a02020', 900);
+}
+function gfInit() {
+  try {
+    const css = document.createElement('style'); css.id = 'mx-feel-css';
+    css.textContent = 'body .fl.critdmg{font-size:34px;color:#ffd24a;text-shadow:0 0 10px #ff9a2a,0 0 22px #ff5a1a,0 2px 3px #000;z-index:70}body .fl.crit{text-shadow:0 0 10px #ff9a2a,0 0 20px #ff5a1a,0 2px 3px #000}';
+    document.head.appendChild(css);
+    const _fl = window.fl;                                       // ดักข้อความลอย: CRIT! → เสียง+สั่นเบา, ตัวเลขดาเมจที่ตามมา → ขยายเด้ง
+    if (typeof _fl === 'function' && !_fl.__gf) {
+      const w = function (o, s, txt, c) {
+        try {
+          const cs = typeof c === 'string' ? c : '';
+          if (/\bcrit\b/.test(cs)) { GF.critAt = performance.now(); gfSfx('crit'); gfShake(1); }
+          else if (GF.critAt && performance.now() - GF.critAt < 80 && /^-\d/.test(String(txt)) && /\br\b/.test(cs)) { c = cs + ' critdmg'; GF.critAt = 0; }
+        } catch (e) {}
+        return _fl.call(this, o, s, txt, c);
+      };
+      w.__gf = 1; window.fl = w;
+    }
+    if (window.MutationObserver) {                               // เด้งขนาดตัวอักษร (คุณสมบัติ scale แยกจาก transform ของแอนิเมชันลอยเดิม)
+      new MutationObserver(ms => {
+        for (const m of ms) for (const n of m.addedNodes) {
+          if (n.nodeType !== 1 || !n.classList || !n.classList.contains('fl') || !n.animate) continue;
+          const k = n.classList.contains('critdmg') ? 2.1 : n.classList.contains('crit') ? 1.6 : 0;
+          if (k) try { n.animate([{ scale: '.5' }, { scale: String(k), offset: .3 }, { scale: String(k * .8) }], { duration: 420, easing: 'cubic-bezier(.2,1.4,.4,1)', fill: 'forwards' }); } catch (e) {}
+        }
+      }).observe(document.body, { childList: true });
+    }
+  } catch (e) { console.warn('[MHUI] game feel init skipped', e); }
+}
+
+/* =====================================================================
+   SANDBOX — โหมดทดลองการ์ด/เอฟเฟกต์ · แยกจากไอดีหลัก 100%
+   วิธีกันกระทบบัญชี: ตอนเริ่มทดลองสลับ S ไปใช้ "สำเนาลึก" ชั่วคราว (ข้อมูลจริงเก็บไว้ใน SBX.real ไม่ถูกแตะ) · save()/ส่งคลาวด์ถูกปิดตลอดการทดลอง ·
+   ข้ามรางวัล/สถิติ/ความสำเร็จ/คะแนนอันดับ/ประวัติทุกทาง · ออกแล้วทิ้งสำเนา คืน S เดิมทั้งก้อน
+   ===================================================================== */
+const SBX = { on: false, armed: false, real: null, clone: null, deck: [], opp: 'dummy', toSetup: false, ultBusy: false, panel: null, fab: null, tab: 'all' };
+function sbxOn() { try { return !!SBX.on; } catch (e) { return false; } }          // ใช้ได้แม้ถูกเรียกก่อนประกาศ SBX
+const SBX_OPPS = [
+  { id: 'dummy', icon: '🎯', name: 'หุ่นซ้อม', desc: 'ยืนเฉย ไม่โต้กลับ HP ฟื้นเต็มทุกเทิร์น (3 ตัว ลองเอฟเฟกต์ AOE)' },
+  { id: 'mon', icon: '🐗', name: 'มอนสเตอร์ทั่วไป', desc: 'AI ปกติระดับกลาง เด็คสุ่ม — ดูคอมโบเวลาถูกโต้กลับ' },
+  { id: 'ala', icon: '🌈', name: 'Alatreon (เรดบอส)', desc: 'บอสเรดเต็มระบบ 3 เฟสธาตุ + Escaton Judgment ไม่จำกัด 12 เทิร์น' },
+  { id: 'fat', icon: '🔥', name: 'Fatalis (เรดบอส)', desc: 'บอสเรดเต็มระบบ 3 เฟส + Head Break ไม่จำกัด 12 เทิร์น' }
+];
+function sbxEnter() {
+  if (SBX.on) return;
+  SBX.real = S; S = JSON.parse(JSON.stringify(S)); SBX.clone = S; SBX.on = true;   // ทุกการเปลี่ยนแปลงเกิดบนสำเนานี้เท่านั้น
+}
+function sbxExit(silent) {
+  if (!SBX.on) return;
+  if (S === SBX.clone) S = SBX.real;                          // คืนไอดีหลักตัวเดิมที่ไม่เคยถูกแตะ (ถ้ามีการสลับบัญชีกลางทางจะไม่ทับ)
+  SBX.on = false; SBX.armed = false; SBX.real = SBX.clone = null; SBX.toSetup = false; SBX.ultBusy = false;
+  RAID_ON = false;
+  document.documentElement.classList.remove('mx-sbx');
+  if (SBX.panel) SBX.panel.style.display = 'none'; if (SBX.fab) SBX.fab.style.display = 'none';
+  const bar = document.getElementById('mx-sbxbar'); if (bar) bar.style.display = 'none';
+  try { renderTop(); } catch (e) {}
+  if (!silent) toast('ออกจากโหมดทดลองแล้ว — ไอดีหลักไม่มีการเปลี่ยนแปลง');
+}
+const sbxLeave = () => { if (sbxOn()) sbxExit(true); };      // เรียกก่อนเริ่มโหมดจริงทุกครั้ง
+const sbxG = () => { const g = curG(); return g && g._mxSbx && g.p && !g.over ? g : null; };
+/* ---- เด็คทดลอง ---- */
+const sbxKeys = () => ALL_KEYS.filter(k => CARDS[k] && !CARDS[k].token).sort((a, b) => {
+  const o = { m: 0, i: 1, f: 2 }, ca = CARDS[a], cb = CARDS[b];
+  return (o[ca.k] - o[cb.k]) || (ca.cost - cb.cost) || String(ca.n).localeCompare(String(cb.n));
+});
+const sbxCount = k => SBX.deck.filter(x => x === k).length;
+function sbxPadDeck() { let d = SBX.deck.slice(); const base = d.slice(); while (base.length && d.length < 16) d = d.concat(base); return d.slice(0, 60); }
+function sbxRowHTML(k, act, extra) {
+  const c = CARDS[k], lock = !(SBX.real || S).owned[k];
+  const kind = c.k === 'm' ? 'ยูนิต' : c.k === 'i' ? 'ไอเทม' : 'สถานที่';
+  return `<div class="sbx-row ${extra || ''}" data-k="${k}" data-kind="${c.k}" data-lock="${lock ? 1 : 0}" data-nm="${esc((c.n + ' ' + k).toLowerCase())}"><span class="n">${lock ? '🔒 ' : ''}${esc(c.n)}</span><small>${kind} · 💎${c.cost} · ${esc(RAR_LABEL[groupOf(c)] || '')}</small>${act}</div>`;
+}
+function sbxHTML() {
+  const rows = sbxKeys().map(k => sbxRowHTML(k, `<button data-act="sbxDel" data-k="${k}">−</button><b class="sbx-n" data-k="${k}">${sbxCount(k)}</b><button data-act="sbxAdd" data-k="${k}">＋</button>`, sbxCount(k) ? 'has' : '')).join('');
+  return `<div id="sbx-root"><div class="mx-mh"><h3>🧪 ทดลองการ์ด / เอฟเฟกต์ <small>Sandbox</small></h3><button class="mx-x" data-act="sbxClose">✕</button></div>
+    <div class="sbx-note">🛡 <b>พื้นที่ทดลองแยกจากไอดีหลัก</b> — ไม่หัก/เพิ่มเพชร ชิ้นส่วน การ์ดในคลัง เด็คที่บันทึก ความสำเร็จ ฉายา คะแนนอันดับ หรือประวัติการเล่น · ไม่มีรางวัล · ไม่นับแพ้ชนะ · ตัวคุณฟื้น HP เองไม่มีวันตาย</div>
+    <h4 class="sbx-h">1) เลือกคู่ซ้อม / บอส</h4>
+    <div class="sbx-opps">${SBX_OPPS.map(o => `<button class="sbx-opp ${SBX.opp === o.id ? 'on' : ''}" data-act="sbxOpp" data-o="${o.id}">${o.icon} ${esc(o.name)}<small>${esc(o.desc)}</small></button>`).join('')}</div>
+    <h4 class="sbx-h">2) เด็คทดลอง <span id="sbx-total">${SBX.deck.length}</span> ใบ <small style="opacity:.7">(การ์ดไหนก็ได้ รวม 🔒 ที่ยังไม่ปลดล็อก · ใส่ซ้ำได้ · ไม่ครบจะวนซ้ำให้อัตโนมัติ)</small></h4>
+    <div class="mx-row"><button class="mx-btn alt" data-act="sbxRand">🎲 สุ่ม 20 ใบ</button><button class="mx-btn alt" data-act="sbxMine">📋 ใช้เด็คของฉัน</button><button class="mx-btn red" data-act="sbxClear">🧹 ล้าง</button></div>
+    <div class="sbx-filters">${[['all', 'ทั้งหมด'], ['m', 'ยูนิต'], ['i', 'ไอเทม'], ['f', 'สถานที่'], ['lock', '🔒 ยังไม่ปลดล็อก'], ['sel', 'ที่เลือกไว้']].map(f => `<button class="mx-pchip ${SBX.tab === f[0] ? 'on' : ''}" data-act="sbxTab" data-f="${f[0]}">${f[1]}</button>`).join('')}</div>
+    <input id="sbx-q" class="sbx-q" type="search" placeholder="ค้นหาชื่อการ์ด…" autocomplete="off">
+    <div class="sbx-list" id="sbx-list">${rows}</div>
+    <div class="mx-row"><button class="mx-btn alt" data-act="sbxClose">‹ กลับ</button><button class="mx-btn" data-act="sbxStart">🧪 เริ่มทดลอง</button></div></div>`;
+}
+function sbxApplyFilter() {                                   // กรองรายการ (ทั้งในหน้าเลือกเด็คและแผงจั่วการ์ด) แบบไม่สร้าง DOM ใหม่
+  document.querySelectorAll('.sbx-list').forEach(list => {
+    const qEl = list.id === 'sbx-list' ? document.getElementById('sbx-q') : document.getElementById('sbx-q2');
+    const q = ((qEl && qEl.value) || '').trim().toLowerCase(), tab = list.id === 'sbx-list' ? SBX.tab : 'all';
+    list.querySelectorAll('.sbx-row').forEach(r => {
+      const k = r.dataset.k;
+      const ok = (tab === 'all' || (tab === 'lock' ? r.dataset.lock === '1' : tab === 'sel' ? sbxCount(k) > 0 : r.dataset.kind === tab)) && (!q || r.dataset.nm.indexOf(q) >= 0);
+      r.style.display = ok ? '' : 'none';
+    });
+  });
+}
+function sbxSetCount(k) {
+  const el = document.querySelector('.sbx-n[data-k="' + k + '"]'); if (el) { el.textContent = sbxCount(k); el.closest('.sbx-row').classList.toggle('has', sbxCount(k) > 0); }
+  const t = document.getElementById('sbx-total'); if (t) t.textContent = SBX.deck.length;
+}
+function sbxAdd(k) { if (!CARDS[k]) return; if (SBX.deck.length >= 60) { toast('เด็คทดลองเต็ม 60 ใบ'); return; } if (sbxCount(k) >= 5) { toast('ใส่ซ้ำได้สูงสุด 5 ใบ'); return; } SBX.deck.push(k); sbxSetCount(k); }
+function sbxDel(k) { const i = SBX.deck.lastIndexOf(k); if (i >= 0) { SBX.deck.splice(i, 1); sbxSetCount(k); } }
+function sbxRefreshAll() { document.querySelectorAll('#sbx-list .sbx-row').forEach(r => sbxSetCount(r.dataset.k)); const t = document.getElementById('sbx-total'); if (t) t.textContent = SBX.deck.length; sbxApplyFilter(); }
+function sbxRand() {
+  const ks = sbxKeys(), d = []; while (d.length < 20) { const k = ks[Math.floor(Math.random() * ks.length)]; if (d.filter(x => x === k).length < 2) d.push(k); }
+  SBX.deck = d; sbxRefreshAll();
+}
+function sbxMine() { SBX.deck = (SBX.real || S).deck.filter(k => CARDS[k]).slice(0, 60); sbxRefreshAll(); toast(SBX.deck.length ? 'คัดลอกเด็คของคุณมาเป็นเด็คทดลอง (ต้นฉบับไม่ถูกแก้)' : 'เด็คของคุณยังว่างอยู่'); }
+function sbxOpen() { openModal(sbxHTML()); }
+function sbxStart() {
+  if (!SBX.deck.length) { toast('เลือกการ์ดอย่างน้อย 1 ใบก่อน'); return; }
+  sbxEnter(); SBX.armed = true; SBX.toSetup = false;
+  CHAL = null; QUEST = null; CND = null; RAID_ON = SBX.opp === 'ala' || SBX.opp === 'fat';
+  if (RAID_ON) RAID = SBX.opp === 'ala' ? RAID_ALA : RAID_FAT;
+  closeModal(); API.hide();
+  try { if (typeof window.startGame === 'function') window.startGame(); }
+  catch (e) { console.error('[MHUI] startGame error', e); sbxExit(true); API.show(); }
+}
+/* ---- ตั้งฉากทดลองหลังเกมเริ่ม ---- */
+function artCssCopy(base, key) {                              // คัดลอกสไตล์ภาพการ์ด art-<base> → art-<key>
+  const id = 'mx-' + key + '-css'; if (document.getElementById(id)) return;
+  let css = '';
+  const hit = new RegExp('\\.art-' + base + '(?![\\w-])'), all = new RegExp('\\.art-' + base + '(?![\\w-])', 'g');
+  const walk = rules => { let o = ''; for (const r of rules) {
+    if (r.selectorText) { if (hit.test(r.selectorText)) o += r.cssText.replace(all, '.art-' + key); }
+    else if (r.cssRules && r.cssRules.length && r.conditionText !== undefined && r.media) { const inner = walk(r.cssRules); if (inner) o += '@media ' + r.conditionText + '{' + inner + '}'; }
+  } return o; };
+  Array.from(document.styleSheets).forEach(sh => { try { css += walk(sh.cssRules); } catch (e) {} });
+  if (css) { const st = document.createElement('style'); st.id = id; st.textContent = css; document.head.appendChild(st); } else if (CARDS[key]) CARDS[key].art = 0;
+}
+function sbxSetup(g) {
+  if (SBX.opp === 'dummy') {
+    if (!CARDS.dmy) CARDS.dmy = Object.assign({}, CARDS.apt || {}, { k: 'm', n: 'หุ่นซ้อม', cost: 1, atk: 0, hp: 99999, el: [], token: 1, d: 'หุ่นซ้อมสำหรับทดลองเอฟเฟกต์ · HP 99,999 ฟื้นเต็มทุกเทิร์น · ไม่โต้กลับ' });
+    try { artCssCopy('apt', 'dmy'); } catch (e) {}
+    const E = g.p[1]; E.deck = []; E.hand = []; E.b = [null, null, null, null, null];
+    [1, 2, 3].forEach(i => { const d = window.mkUnit('dmy', 1); d.hp = d.mh = 99999; d.atk = 0; E.b[i] = d; });
+    g._mxSbxIdle = 1;
+  }
+  sbxBuildPanel(g);
+  document.documentElement.classList.add('mx-sbx');
+  try { window.log('🧪 โหมดทดลอง — ไม่มีรางวัล ไม่นับแพ้ชนะ ไอดีหลักไม่ถูกแตะ'); } catch (e) {}
+}
+async function sbxIdleTurn(g) {                               // หุ่นซ้อม: ข้ามเทิร์นเงียบ ๆ แล้วฟื้นเต็ม
+  busy = true;
+  try { window.beginTurn(1); } catch (e) {}
+  g.p[1].hand = []; g.p[1].deck = [];
+  window.units(1).forEach(u => { u.hp = u.mh; });
+  window.render(); await rwait(350);
+  if (g.over) { busy = false; return; }
+  window.endStun(1); window.beginTurn(0); busy = false; window.render();
+}
+function sbxEnded(g) {                                        // เกมทดลองจบ (เช่น ออกจากสนาม) → ไม่ให้รางวัล/ไม่นับผล กลับล็อบบี้
+  g._mxDone = true;
+  setTimeout(() => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; sbxExit(); try { API.show(); } catch (e) {} }, 0);
+}
+/* ---- แผงเครื่องมือดูเอฟเฟกต์ระหว่างลองเล่น ---- */
+function sbxBuildPanel(g) {
+  if (!SBX.fab) {
+    const f = document.createElement('button'); f.id = 'mx-sbxfab'; f.textContent = '🧪';
+    f.onclick = () => { if (SBX.panel) SBX.panel.classList.toggle('on'); };
+    document.body.appendChild(f); SBX.fab = f;
+    const p = document.createElement('div'); p.id = 'mx-sbxtools'; document.body.appendChild(p); SBX.panel = p;
+    p.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) sbxTool(b.dataset.t, b.dataset.k || b.dataset.v); });
+    document.addEventListener('input', e => { if (e.target && (e.target.id === 'sbx-q' || e.target.id === 'sbx-q2')) sbxApplyFilter(); });
+  }
+  const raid = !!(g && g.raid), fat = raid && RAID.kind === 'fatalis';
+  const btn = (t, txt, v) => `<button data-t="${t}"${v != null ? ` data-v="${v}"` : ''}>${txt}</button>`;
+  const draw = sbxKeys().map(k => sbxRowHTML(k, `<button data-t="draw" data-k="${k}">จั่ว</button>`)).join('');
+  SBX.panel.innerHTML = `<div class="sbx-ph"><b>🧪 เครื่องมือทดลอง</b><button data-t="hide">▼ ซ่อน</button></div>
+    <details open><summary>⚡ ทรัพยากร / ยูนิต</summary><div class="sbx-b">${btn('cost', '💎 Cost → 10')}${btn('ap', '⚡ AP → 9')}${btn('ready', '🔄 ยูนิตพร้อมโจมตี')}${btn('heal', '❤ ฮีลทั้งหมด')}</div></details>
+    <details><summary>🃏 จั่วการ์ดที่ต้องการ</summary><input id="sbx-q2" class="sbx-q" type="search" placeholder="ค้นหาชื่อการ์ด…" autocomplete="off"><div class="sbx-list" id="sbx-list2">${draw}</div></details>
+    <details><summary>🎯 สถานะของเป้าหมาย</summary><div class="sbx-b">${[['stun', '💫 สตั้น'], ['burn', '🔥 ไหม้'], ['ice', '❄ น้ำแข็ง'], ['th', '⚡ ไฟฟ้า'], ['para', '🕸 อัมพาต'], ['sl', '💤 หลับ']].map(s => btn('st', s[1], s[0])).join('')}${btn('st', '🧹 ล้างสถานะ', 'clear')}</div></details>
+    ${raid ? `<details><summary>👹 บอสเรด: เฟส / ท่าไม้ตาย</summary><div class="sbx-b">${btn('phase', '1️⃣ เฟส 1', 0)}${btn('phase', '2️⃣ เฟส 2', 1)}${btn('phase', '3️⃣ เฟส 3', 2)}${btn('strike', '👹 ให้บอสโจมตี')}${btn('ult', '☄ ใช้ท่าไม้ตายตอนนี้')}${fat ? btn('head', '💥 บังคับเบรกหัว', 1) + btn('head', '🖤 ไม่เบรก (Black Flame)', 0) : btn('topple', '💥 บังคับเบรกท่า (Topple เต็ม)')}</div></details>` : ''}
+    <div class="sbx-b sbx-foot">${btn('restart', '🔄 เริ่มรอบทดลองใหม่')}${btn('setup', '⚙ เปลี่ยนเด็ค/คู่ซ้อม')}${btn('exit', '🚪 ออกจากโหมดทดลอง')}</div>`;
+  SBX.fab.style.display = 'block';
+}
+function sbxTool(t, v) {
+  const g = sbxG(); if (!g) return;
+  const P = g.p[0], rr = () => { try { window.render(); } catch (e) {} };
+  if (t === 'hide') { SBX.panel.classList.remove('on'); return; }
+  if (t === 'exit') { SBX.panel.classList.remove('on'); sbxExit(); try { API.show(); } catch (e) {} return; }
+  if (t === 'setup') { SBX.panel.classList.remove('on'); SBX.toSetup = true; try { API.show(); } catch (e) {} SBX.toSetup = false; sbxOpen(); return; }
+  if (t === 'restart') { SBX.panel.classList.remove('on'); sbxStart(); return; }
+  if (t === 'cost') { P.cost = Math.max(P.cost, 10); rr(); toast('💎 เติม Cost เป็น 10'); }
+  else if (t === 'ap') { g.ap = Math.max(g.ap, 9); rr(); toast('⚡ AP = 9'); }
+  else if (t === 'ready') { window.units(0).forEach(u => { u.at = 0; u.mv = 0; u.skip = 0; u.stun = 0; }); g.noAtk = false; rr(); toast('🔄 ยูนิตทุกตัวพร้อมโจมตี/ย้ายใหม่'); }
+  else if (t === 'heal') { window.units(0).concat(window.units(1)).forEach(u => { u.hp = u.mh; }); P.hp = 500; if (!g.raid) g.p[1].hp = 500; rr(); toast('❤ ฮีลทั้งหมดแล้ว'); }
+  else if (t === 'draw') {
+    if (P.hand.length >= 12) { toast('มือเต็ม (12 ใบ)'); return; }
+    P.hand.push(v); try { window.fxq.push({ t: 'd' }); } catch (e) {} rr();
+  }
+  else if (t === 'st') {
+    const us = window.units(1); if (!us.length) { toast('ไม่มีเป้าหมาย'); return; }
+    let immune = 0;
+    us.forEach(u => {
+      if (u.__raidBoss && v !== 'clear') { immune++; return; }
+      if (v === 'clear') { u.st = {}; u.stun = 0; u.skip = 0; u.vfz = 0; return; }
+      if (v === 'stun') { u.stun = 1; u.skip = 1; try { window.applyFlashEffect(u); } catch (e) {} }
+      else { u.st = u.st || {}; u.st[v] = 3; }
+    });
+    rr(); toast(immune ? 'บอสเรดไม่ติดสถานะ (ภูมิคุ้มกัน)' : v === 'clear' ? '🧹 ล้างสถานะเป้าหมายแล้ว' : 'ใส่สถานะให้เป้าหมายแล้ว');
+  }
+  else if (g.raid) {
+    const R = g.raid, fat = RAID.kind === 'fatalis';
+    if (t === 'phase') { P.tn = [1, 5, 9][+v]; raidTurnStart(g, false); rr(); toast('สลับเป็นเฟส ' + (+v + 1) + ' (เทิร์น ' + P.tn + ')'); }
+    else if (t === 'strike') { if (SBX.ultBusy) return; SBX.ultBusy = true; window.busy = true; raidStrikes(g, RAID.phases[raidPhase(P.tn)]).finally(() => { SBX.ultBusy = false; window.busy = false; rr(); }); }
+    else if (t === 'ult') { if (SBX.ultBusy) return; SBX.ultBusy = true; window.busy = true; const ph = raidPhase(P.tn); (fat ? raidFatUlt(g, ph) : raidEscaton(g, ph)).finally(() => { SBX.ultBusy = false; window.busy = false; rr(); }); SBX.panel.classList.remove('on'); }
+    else if (t === 'head' && fat) {
+      if (+v) { if (!R.headBroken) { R.headBroken = true; R.head = RAID.headBreak; R.headAt = P.tn; raidBanner('💥 HEAD BREAK!', 'ทำลายส่วนหัวสำเร็จ — เพลิงดำและท่าไม้ตายเฟสสุดท้ายอ่อนแรงลงมาก'); gfSfx('headbreak'); gfShake(3); gfFlash('#ffd24a', 750); } }
+      else { R.headBroken = false; R.head = 0; raidBanner('🖤 ไม่เบรกหัว', 'ตั้งสถานะ Black Flame เต็มรูปแบบสำหรับเฟส 3'); }
+      rr();
+    }
+    else if (t === 'topple' && !fat) { R.gauge = RAID.phases[raidPhase(P.tn)].topple; gfSfx('gauge'); rr(); toast('Topple Gauge เต็ม — ท่าไม้ตายถัดไปจะถูกเบรก'); }
+  }
+}
+function sbxInit() {
+  try {
+    const dp = window.dmgPlayer;                               // ในโหมดทดลอง ฮีโร่ทั้งสองฝั่งไม่มีวันตาย (ฟื้น HP เองแล้วเล่นต่อ) → ไม่มีผลแพ้/ชนะเกิดขึ้น
+    if (typeof dp === 'function' && !dp.__sbx) {
+      const w = function (pi, d) {
+        const g = curG();
+        if (g && g._mxSbx && g.p && g.p[pi] && g.p[pi].hp - d <= 0) {
+          const r = dp.call(this, pi, Math.max(0, g.p[pi].hp - 1));
+          g.p[pi].hp = 500; try { window.fl(pi, -1, '♻ HP รีเซ็ต', 'g pop'); } catch (e) {}
+          return r;
+        }
+        return dp.apply(this, arguments);
+      };
+      w.__sbx = 1; window.dmgPlayer = w;
+    }
+    const sh = API.show;                                       // กลับล็อบบี้ (ปุ่มไหนก็ตาม) = ออกจากโหมดทดลองทันที คืนไอดีหลัก
+    if (!sh.__sbx) { const w = function () { if (sbxOn() && !SBX.toSetup) sbxExit(true); return sh.apply(this, arguments); }; w.__sbx = 1; API.show = w; }
+    const css = document.createElement('style'); css.id = 'mx-sbx-css';
+    css.textContent = `#mhx .mx-mode.sbx{border-style:dashed;border-color:#5ac8e8;background:linear-gradient(#10252c,#0b1417)}
+#mhx .sbx-note{padding:8px 10px;border-radius:10px;border:1px dashed #5ac8e8aa;background:#0a1a20;color:#bfeaf5;font-size:12px;margin:6px 0}
+#mhx .sbx-h{margin:12px 0 4px;font-size:13px;color:#f0cf72}
+#mhx .sbx-opps{display:flex;flex-wrap:wrap;gap:6px}
+#mhx .sbx-opp{flex:1 1 44%;padding:8px;border-radius:10px;border:1px solid #7a622666;background:#0007;color:#e8e2cf;text-align:left;font-size:12.5px;font-weight:800;cursor:pointer}
+#mhx .sbx-opp small{display:block;font-weight:500;opacity:.75;font-size:10.5px;margin-top:2px}
+#mhx .sbx-opp.on{border-color:#5ac8e8;background:#10303a;color:#bfeaf5}
+#mhx .sbx-filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.sbx-q{width:100%;box-sizing:border-box;margin:4px 0;padding:7px 10px;border-radius:10px;border:1px solid #7a6226aa;background:#0a0f08;color:#e8e2cf;font-size:13px}
+.sbx-list{max-height:40vh;overflow:auto;border:1px solid #7a622644;border-radius:10px;margin-top:4px;-webkit-overflow-scrolling:touch}
+.sbx-row{display:flex;align-items:center;gap:6px;padding:5px 8px;border-bottom:1px solid #7a622622;font-size:12.5px;color:#e8e2cf}
+.sbx-row .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbx-row small{opacity:.7;white-space:nowrap;font-size:10.5px}
+.sbx-row button{min-width:28px;height:28px;border-radius:8px;border:1px solid #7a6226aa;background:#0007;color:#e8e2cf;font-weight:900;cursor:pointer;padding:0 6px}
+.sbx-row b{min-width:16px;text-align:center}.sbx-row.has{background:#10303a66}
+#mx-sbxfab{position:fixed;left:8px;top:calc(50px + env(safe-area-inset-top,0px));z-index:75;width:38px;height:38px;border-radius:50%;border:1px solid #5ac8e8;background:#0b1e25ee;font-size:19px;display:none;cursor:pointer;box-shadow:0 0 10px #5ac8e855}
+#mx-sbxtools{position:fixed;left:6px;right:6px;bottom:6px;max-height:56vh;overflow:auto;z-index:77;display:none;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));border-radius:14px;border:1px solid #5ac8e8;background:rgba(8,20,26,.95);color:#e8e2cf;font-size:13px;box-shadow:0 0 18px #000a}
+#mx-sbxtools.on{display:block}
+#mx-sbxtools .sbx-ph{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;color:#bfeaf5}
+#mx-sbxtools summary{padding:6px 2px;font-weight:800;color:#f0cf72;cursor:pointer}
+#mx-sbxtools .sbx-b{display:flex;flex-wrap:wrap;gap:6px;padding:4px 0 8px}
+#mx-sbxtools button{padding:6px 10px;border-radius:10px;border:1px solid #5ac8e8aa;background:#10303a;color:#e8f8ff;font-size:12.5px;font-weight:700;cursor:pointer}
+#mx-sbxtools .sbx-row button{padding:0 8px}
+#mx-sbxtools .sbx-foot{border-top:1px solid #5ac8e844;padding-top:8px}
+#mx-sbxbar{position:fixed;left:84px;right:84px;top:calc(6px + env(safe-area-inset-top,0px));z-index:58;pointer-events:none;text-align:center;padding:3px 8px;border-radius:10px;border:1px dashed #5ac8e8;background:rgba(8,22,28,.9);color:#bfeaf5;font-weight:800;font-size:11px;line-height:1.3}
+#mx-sbxbar small{display:block;font-weight:600;font-size:10px;opacity:.85}
+html.mx-sbx #mx-sur-btn{display:none!important}`;
+    document.head.appendChild(css);
+    setInterval(() => {
+      if (!sbxOn()) return;
+      const g = curG(), inBattle = !!(g && g._mxSbx && g.p && !g.over && !root.classList.contains('on'));
+      const inSetup = !!document.getElementById('sbx-root');
+      if (!inBattle && !inSetup) { sbxExit(true); return; }          // ออกนอกพื้นที่ทดลองด้วยทางใดก็ตาม → คืนไอดีหลักทันที
+      let bar = document.getElementById('mx-sbxbar');
+      if (!bar) { bar = document.createElement('div'); bar.id = 'mx-sbxbar'; bar.innerHTML = '🧪 โหมดทดลอง (Sandbox)<small>ไม่มีรางวัล · ไม่นับแพ้ชนะ · ไอดีหลักไม่ถูกแตะ</small>'; document.body.appendChild(bar); }
+      bar.style.display = inBattle ? 'block' : 'none';
+      if (SBX.fab) SBX.fab.style.display = inBattle ? 'block' : 'none';
+      if (!inBattle && SBX.panel) SBX.panel.classList.remove('on');
+    }, 500);
+  } catch (e) { console.warn('[MHUI] sandbox init skipped', e); }
+}
+
+/* =====================================================================
    ELDER DRAGON RAID — เรดบอส Alatreon จ้าวแห่งธาตุ (12 เทิร์น · 3 เฟสธาตุ · วัดดาเมจรวม)
    บอสเป็นการ์ดยูนิตกลางสนามฝั่งศัตรู (HP 99,999 ตายไม่ได้) → ดาเมจที่ลดจาก HP บอส = คะแนน
    ===================================================================== */
@@ -1226,6 +1613,7 @@ async function raidLoadLB(force, c) {
   L.loading = false; show();
 }
 async function raidSubmit(c) {                      // ส่งคะแนนสูงสุดของบอสนั้นขึ้นอันดับ (เฉพาะเมื่อสูงกว่าที่เคยส่ง)
+  if (sbxOn()) return 'skip';
   c = c || RAID; const r = rsOf(c); if (!(r.best > (r.sub || 0))) return 'skip';
   if (!AUTH.fs || !AUTH.db || !AUTH.user) return 'offline';
   try {
@@ -1289,7 +1677,7 @@ function raidHTML() {
 }
 function startRaid() {
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
-  RAID = raidSel();                                  // บอสที่เลือกในหน้าเรดบอส
+  sbxLeave(); RAID = raidSel();                      // บอสที่เลือกในหน้าเรดบอส
   CHAL = null; QUEST = null; RAID_ON = true; CND = null; closeModal(); API.hide();
   try { if (typeof window.startGame === 'function') window.startGame(); }
   catch (e) { console.error('[MHUI] startGame error', e); RAID_ON = false; API.show(); }
@@ -1360,7 +1748,7 @@ function raidBanner(title, sub) {
 }
 function raidTurnStart(g, first) {                          // เรียกตอนเริ่มเทิร์นผู้เล่นทุกครั้ง
   const R = g.raid, T = g.p[0].tn, ph = raidPhase(T), P = RAID.phases[ph];
-  if (ph !== R.phase) { R.phase = ph; R.gauge = 0; }         // เปลี่ยนเฟส → เกจเบรกรีเซ็ต
+  if (ph !== R.phase) { if (!first) gfPhase(ph); R.phase = ph; R.gauge = 0; }   // เปลี่ยนเฟส → เกจเบรกรีเซ็ต + เสียง/แฟลช/สั่น
   if (RAID.kind === 'fatalis') {
     const dl = RAID.headDeadline, B = raidBossUnit(g); if (B) B.atk = fatMods(g, ph).dmg;
     if (T === dl + 1) raidBanner(R.headBroken ? '🛡 เพลิงดำอ่อนแรง' : '🖤 BLACK FLAME เต็มรูปแบบ!', R.headBroken ? 'เบรกส่วนหัวสำเร็จ — เฟสสุดท้ายเบาลงมาก' : 'เบรกหัวไม่ทัน — Fatalis โจมตีแรงขึ้นและเผาไหม้ทุกเทิร์น');
@@ -1387,13 +1775,14 @@ function raidBossHit(g, t, d, src, raw, fn, self) {         // ดาเมจ�
   const dealt = Math.max(0, hp0 - t.hp);
   R.total += dealt; R.phaseDmg[ph] += dealt;
   if (weak) R.gauge = Math.min(P.topple, R.gauge + dealt);
+  if (weak && R.gauge >= P.topple && !R['gf' + ph]) { R['gf' + ph] = 1; gfSfx('gauge'); }   // เกจเบรกเต็ม
   if (fat && dealt > 0 && !R.headBroken && T <= RAID.headDeadline) {   // Head Break Gauge: สะสมจากดาเมจรวมทั้งหมดจนถึงเทิร์นเส้นตาย
     R.head = Math.min(RAID.headBreak, R.head + dealt);
     if (R.head >= RAID.headBreak) {
       R.headBroken = true; R.headAt = T;
       raidBanner('💥 HEAD BREAK!', 'ทำลายส่วนหัวสำเร็จ — เพลิงดำและท่าไม้ตายเฟสสุดท้ายอ่อนแรงลงมาก');
       try { window.log('💥 เบรกส่วนหัว Fatalis สำเร็จที่เทิร์น ' + T); } catch (e) {}
-      raidBoom(t);
+      raidBoom(t); gfSfx('headbreak'); gfShake(3); gfFlash('#ffd24a', 750);
     }
   }
   if (mul !== 1 && dealt > 0) { try { window.fl(1, window.slotOf(t), (R.down ? '💥' : '') + (weak ? 'WEAK ' : '') + '×' + mul.toFixed(mul % 1 ? 2 : 0), 'y pop'); } catch (e) {} }
@@ -1504,6 +1893,7 @@ async function raidEscaton(g, ph) {
   const du = Math.round(P.escUnit * k), dh = Math.round(P.escHero * k);
   const B = raidBossUnit(g);
   raidBanner('⚠ ESCATON JUDGMENT', broke ? '💥 BREAK! เบรกท่าสำเร็จ — ดาเมจลด 80%' : 'ท่าไม้ตายของ Alatreon!');
+  if (broke) { gfSfx('break'); gfShake(2); gfFlash('#9fe3ff', 600); }
   try { window.log('Alatreon ร่าย Escaton Judgment' + (broke ? ' — ถูกเบรก!' : '')); } catch (e) {}
   const apply = () => { if (broke) { R.down = true; R.topples++; } window.dmgPlayer(0, dh); };
   if (B && typeof window.alaBurst === 'function') {
@@ -1529,7 +1919,7 @@ async function raidBossTurn(g) {                            // แทน aiTurn 
   if (fat) { await raidFatBurn(g, ph); if (g.over) { busy = false; return; } }
   if (T % 4 === 0) await (fat ? raidFatUlt(g, ph) : raidEscaton(g, ph)); else await raidStrikes(g, P);
   if (g.over) { busy = false; return; }                     // ผู้เล่นแพ้ (dmgPlayer จบเกมให้เอง)
-  if (T >= RAID.turns) {                                    // ครบ 12 เทิร์น
+  if (T >= RAID.turns && !g._mxSbx) {                       // ครบ 12 เทิร์น (โหมดทดลองเล่นต่อไม่จำกัด)
     R.completed = true; g.over = true;
     const t = document.getElementById('ovt'); if (t) t.textContent = 'ครบ ' + RAID.turns + ' เทิร์น! ' + RAID.icon;
     const ov = document.getElementById('ov'); if (ov) ov.style.display = 'flex';
@@ -2133,8 +2523,8 @@ function uiSfxKind(action, el) {
   if (action === 'rem' || action === 'cleardeck' || action === 'autobuild' || action === 'cndAuto' || action === 'presetLoad' || action === 'presetUse' || action === 'presetAuto') return 'deckChange';
   if (action === 'autofill') return 'menu';
   if (['inspect','shopview','setshow','pickShow'].includes(action)) return 'card';
-  if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff','modeCnd','cndPick','raidPick'].includes(action)) return 'menu';
-  if (['battle','cndStart','achClaim','claimdaily','shopbuy','pickDiff','liveStart','challenge','liveChallenge','liveJoin','savesettings','cloudsync','login','logout'].includes(action)) return 'confirm';
+  if (['nav','banner','filter','colfilter','combo','rules','modeAI','modeFriend','modeBack','pickDiff','modeCnd','cndPick','raidPick','sbxOpen','sbxOpp','sbxTab','sbxClose'].includes(action)) return 'menu';
+  if (['battle','cndStart','sbxStart','achClaim','claimdaily','shopbuy','pickDiff','liveStart','challenge','liveChallenge','liveJoin','savesettings','cloudsync','login','logout'].includes(action)) return 'confirm';
   return 'tap';
 }
 function playUiSfx(kind, results) {
@@ -2228,7 +2618,8 @@ function modeHTML() {
     <button class="mx-mode" data-act="modeQuest"><b>🗺</b><span><strong>โหมดด่านล่า (Hunt Quests)</strong><small>ผ่านด่าน 1★–5★ สู้บอสประจำด่าน · รับรางวัลผ่านด่านครั้งแรก</small><small class="mx-rw">ผ่านแล้ว ${questDone()}/${QUESTS.length} ด่าน</small></span></button>
     <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>
     <button class="mx-mode" data-act="modeRaid"><b>🐉</b><span><strong>เรดบอส (Elder Dragon Raid)</strong><small>เลือกสู้ Alatreon ราชันย์แห่งธาตุ หรือ Fatalis มังกรดำแห่งตำนาน · 12 เทิร์น · วัดดาเมจรวม · แยกอันดับ</small><small class="mx-rw">สูงสุด: Alatreon ${fmt(S.raid.best)} · Fatalis ${fmt(S.raidFat.best)}</small></span></button>
-    <button class="mx-mode" data-act="modeCnd"><b>🎯</b><span><strong>โหมดท้าทาย (Challenge)</strong><small>จัดเด็คตามเงื่อนไขพิเศษ เช่น ห้าม Disaster · ธาตุบังคับ · ปรับ Cost/ATK</small><small class="mx-rw">ผ่านแล้ว ${cndDone()}/${CNDS.length} เควสต์</small></span></button>`;
+    <button class="mx-mode" data-act="modeCnd"><b>🎯</b><span><strong>โหมดท้าทาย (Challenge)</strong><small>จัดเด็คตามเงื่อนไขพิเศษ เช่น ห้าม Disaster · ธาตุบังคับ · ปรับ Cost/ATK</small><small class="mx-rw">ผ่านแล้ว ${cndDone()}/${CNDS.length} เควสต์</small></span></button>
+    <button class="mx-mode sbx" data-act="sbxOpen"><b>🧪</b><span><strong>ทดลองการ์ด / เอฟเฟกต์ (Sandbox)</strong><small>เลือกการ์ดอะไรก็ได้ · เลือกคู่ซ้อม/บอส · ดูคอมโบ เสียง อนิเมชัน</small><small class="mx-rw">🛡 แยกจากไอดีหลัก 100% — ไม่มีรางวัล ไม่นับแพ้ชนะ</small></span></button>`;
 }
 function diffHTML() {
   const B = CONFIG.battle, rw = r => `🪙${r.gold} 💎${r.gems}`;
@@ -2474,6 +2865,7 @@ function needDeckHTML() {
     <p class="mx-desc">ต้องจัดเด็คในคลังให้ครบ <b>${CONFIG.deck.size} ใบ</b> และถูกกฎก่อน จึงจะเริ่มเล่นได้</p>
     <ul class="mx-ul">${er}</ul>
     ${presetBarHTML('need')}
+    <div class="mx-row"><button class="mx-btn alt" data-act="sbxOpen">🧪 ไปโหมดทดลอง (ไม่ต้องมีเด็คถูกกฎ · ไม่กระทบไอดีหลัก)</button></div>
     <div class="mx-row">${Object.keys(S.owned).length ? '' : '<button class="mx-btn alt" data-act="nav" data-p="gacha">✨ ไปสุ่มกาชา</button>'}<button class="mx-btn" data-act="nav" data-p="deck">ไปจัดเด็ค</button></div>`;
 }
 
@@ -2489,6 +2881,16 @@ function act(a, d, el) {
     case 'modeAI': openModal(diffHTML()); break;
     case 'modeQuest': openModal(questBoardHTML()); break;
     case 'modeCnd': openModal(cndBoardHTML()); break;
+    case 'sbxOpen': sbxOpen(); break;
+    case 'sbxClose': sbxExit(true); closeModal(); break;
+    case 'sbxOpp': SBX.opp = d.o; document.querySelectorAll('.sbx-opp').forEach(b => b.classList.toggle('on', b.dataset.o === SBX.opp)); break;
+    case 'sbxAdd': sbxAdd(d.k); break;
+    case 'sbxDel': sbxDel(d.k); break;
+    case 'sbxRand': sbxRand(); break;
+    case 'sbxMine': sbxMine(); break;
+    case 'sbxClear': SBX.deck = []; sbxRefreshAll(); break;
+    case 'sbxTab': SBX.tab = d.f; document.querySelectorAll('[data-act="sbxTab"]').forEach(b => b.classList.toggle('on', b.dataset.f === SBX.tab)); sbxApplyFilter(); break;
+    case 'sbxStart': sbxStart(); break;
     case 'achClaim': achClaim(d.id); break;
     case 'achEquip': achEquip(d.id); break;
     case 'achUnequip': achUnequip(); break;
@@ -2943,7 +3345,7 @@ const API = {
 };
 let lastLevel = CONFIG.battle.defaultLevel, CHAL = null, QUEST = null, RAID_ON = false, CND = null;   // CHAL = เด็คเพื่อนที่กำลังท้าสู้
 function startBattle(lv, chal) {
-  CHAL = chal || null; QUEST = null; RAID_ON = false; CND = null;
+  sbxLeave(); CHAL = chal || null; QUEST = null; RAID_ON = false; CND = null;
   if (!validateDeck(S.deck).ok) { openModal(needDeckHTML()); return; }
   if (lv && CONFIG.battle.levels[lv]) lastLevel = lv;
   closeModal(); API.hide();
@@ -2957,6 +3359,8 @@ function hookGame() {
       const _mk = window.mkDeck, _sg = window.startGame; let calls = 0;
       const mk = function () {
         const base = _mk.apply(this, arguments), n = calls++;
+        if (n === 0 && SBX.on && SBX.armed && typeof window.shuffle === 'function') return window.shuffle(sbxPadDeck());   // เด็คทดลองชั่วคราว (ไม่แตะ S.deck)
+        if (n === 1 && SBX.on && SBX.armed && SBX.opp === 'dummy') return ['apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt'];
         if (n === 0 && CONFIG.applyDeckToGame && validateDeck(S.deck).ok && typeof window.shuffle === 'function') return window.shuffle(S.deck.slice());
         if (n === 1 && RAID_ON) return ['apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt', 'apt'];
         if (n === 1 && QUEST && typeof window.shuffle === 'function') return window.shuffle(questDeck(QUEST));   // ฝั่งศัตรู = เด็คประจำด่าน
@@ -2992,14 +3396,15 @@ function hookBattle() {
       try {
         const g = curG();
         if (g && g.p) {
-          g._mxLv = RAID_ON ? 'raid' : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); g._mxCnd = CND ? CND.id : 0; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
+          g._mxSbx = (SBX.on && SBX.armed) ? 1 : 0; g._mxLv = RAID_ON ? 'raid' : g._mxSbx ? (SBX.opp === 'dummy' ? 'easy' : 'normal') : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); g._mxCnd = CND ? CND.id : 0; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
           /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
-          if (!CHAL && !QUEST && !RAID_ON) {
+          if (!CHAL && !QUEST && !RAID_ON && !g._mxSbx) {
             const LV = CND ? CND.ai : lastLevel, P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, LV));
             const fix = k => aiAllowed(k, LV) ? k : ok[Math.floor(Math.random() * ok.length)];
             if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
           }
           if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else { clearQuestBanner(); if (CND) cndSetup(g, CND); }
+          if (g._mxSbx) sbxSetup(g);
           if (typeof window.render === 'function') window.render();
         }
         clearReward();
@@ -3039,7 +3444,7 @@ function hookBattle() {
     /* ===== เรดบอส: บอสเล่นแทน AI · วัดดาเมจ/จุดอ่อน/เกจเบรก · ฮีลล้าง Dragonblight · ไอคอนสถานะ ===== */
     const _aiT = window.aiTurn;
     if (typeof _aiT === 'function' && !_aiT.__mhRaid) {
-      const w = function () { const g = curG(); if (g && g._mxRaid && g.raid && !g.over) return raidBossTurn(g); return _aiT.apply(this, arguments); };
+      const w = function () { const g = curG(); if (g && g._mxSbx && g._mxSbxIdle && !g.over) return sbxIdleTurn(g); if (g && g._mxRaid && g.raid && !g.over) return raidBossTurn(g); return _aiT.apply(this, arguments); };
       w.__mhRaid = 1; window.aiTurn = w;
     }
     const _apl = window.attackPlayer;                        // เรด: การโจมตี "ผู้เล่นศัตรู" ถูกเปลี่ยนไปตีการ์ดบอสกลางสนามแทน
@@ -3147,6 +3552,8 @@ function hookBattle() {
 }
 function clearReward() { const o = document.getElementById('mx-reward'); if (o) o.remove(); }
 function showReward(res, g) {
+  if (g && g._mxSbx) { sbxEnded(g); return; }                // โหมดทดลอง: ไม่มีรางวัล ไม่บันทึกผลแพ้ชนะ ไม่แตะสถิติใด ๆ
+  try { gfEnd(res, g); } catch (e) {}
   if (g._mxRaid) { raidFinish(res, g); return; }
   if (g._mxCnd) { showCndReward(res, g); return; }
   if (g._mxQuest) { showQuestReward(res, g); return; }
@@ -3176,7 +3583,7 @@ function showReward(res, g) {
 
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); buildGate();
+  load(); build(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); gfInit(); sbxInit(); buildGate();
   root.classList.add('on'); renderTop(); renderView();
   initFirebaseAuth();
   window.MHUI = API;
