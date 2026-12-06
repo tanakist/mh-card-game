@@ -3828,12 +3828,14 @@ function kirStrike(k,tg){
  tickStatus=function(p){alaCleanAll();return _tickAla.apply(this,arguments)};
  var _onHitAla=onHit;
  onHit=function(){var r=_onHitAla.apply(this,arguments);alaCleanAll();return r};
+ if(typeof dragonSweepAll==='function'){
  var _dragonAla=dragonSweepAll;
  dragonSweepAll=function(p,quiet){
   var g=units(1-p).filter(function(v){return v&&v.key==='ala'&&!v.nul});
   g.forEach(function(v){v.nul=1});
   try{return _dragonAla.apply(this,arguments)}finally{g.forEach(function(v){v.nul=0})}
  };
+ }
  /* Arena is an internal field state, not a collectible field card. */
  CARDS.shaArena={k:'f',n:'Shara Ishvalda Arena',r:'field',cost:0,art:0,d:'สนามเฉพาะตัวของ Shara Ishvalda'};
 })();
