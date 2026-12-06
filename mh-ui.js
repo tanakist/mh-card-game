@@ -4006,6 +4006,50 @@ function hookBattle() {
         return ok;
       };
       wrappedPlay.__mhDaily = 1; window.playCard = wrappedPlay;
+
+      /* ด่าน 5★: แยกเส้นทางการลงการ์ดของผู้เล่นออกจาก wrapper ชั้น UI/สถิติ
+         แต่ยังใช้ playCard0 ของ engine เป็นตัวตรวจ Cost และทำเอฟเฟกต์จริง
+         ไม่เปลี่ยนเส้นทางการลงการ์ดของ AI หรือด่านอื่น */
+      if (!window.playCard.__mhQuest5Player) {
+        const _quest5PlayerPlay = window.playCard;
+        const quest5PlayerPlay = function (p, i, slot, tgt) {
+          const g = curG(), P = g && g.p && g.p[p], key = P && P.hand && P.hand[i], c = key && CARDS[key];
+          if (p !== 0 || !g || g._mxQuest !== 5) return _quest5PlayerPlay.apply(this, arguments);
+          if (!P || !c || g.cur !== 0 || g.over || busy) return false;
+          if (typeof window.playCard0 !== 'function' || !Array.isArray(window.fxq)) {
+            return _quest5PlayerPlay.apply(this, arguments);
+          }
+
+          let src = null, rect = null;
+          const handCard = document.querySelector('#hand .card[data-i="' + i + '"]');
+          if (handCard) {
+            rect = handCard.getBoundingClientRect();
+            src = handCard.cloneNode(true);
+          }
+
+          /* playCard0 หัก Cost, นำการ์ดออกจากมือ และเรียก passive/combo ของการ์ด */
+          const ok = window.playCard0.call(this, p, i, slot, tgt);
+          if (!ok) return false;
+
+          /* คืนอนิเมชันการลงสนามที่ปกติ playCard เป็นผู้สร้าง */
+          if (c.k === 'f') {
+            window.fxq.push({ t: 'fld', key: key });
+          } else if (c.k === 'm') {
+            const target = tgt && typeof window.slotOf === 'function' && window.slotOf(tgt) >= 0
+              ? { o: tgt.o, s: window.slotOf(tgt) } : null;
+            window.fxq.push({ t: 'p', key: key, k: c.k, o: 0, s: g.ls, src: src, rect: rect, tgt: target });
+          }
+
+          /* อัปเดตสถิติรายวันแทน wrapper ที่เส้นทางเฉพาะนี้ข้ามไป */
+          if (!g.over && typeof bumpDaily === 'function') {
+            if (c.k === 'm') bumpDaily('unitsPlayed');
+            if (c.k === 'i' && !c.token) bumpDaily('itemsUsed');
+          }
+          return true;
+        };
+        quest5PlayerPlay.__mhQuest5Player = 1;
+        window.playCard = quest5PlayerPlay;
+      }
     }
     ['attackUnit','attackPlayer'].forEach(function (name) {
       const oldAttack = window[name];
