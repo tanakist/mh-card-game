@@ -180,6 +180,9 @@ function playCard0(p,i,slot,tgt){
  if(!c||effCost(p,key)>P.cost||G.cur!=p)return false;var ec=effCost(p,key);
  if(c.k=='m'){
   if(slot==null){var e=[];P.b.forEach(function(u,j){if(!u)e.push(j)});if(!e.length)return false;slot=e[R(e.length)]}
+  // ล็อกช่องยูนิตให้อยู่ในบอร์ด 5 ช่องเสมอ ป้องกัน index เกินทำให้ array ขยายและลงยูนิตได้ไม่จำกัด
+  if(!Number.isInteger(Number(slot)) || Number(slot)<0 || Number(slot)>=P.b.length)return false;
+  slot=Number(slot);
   if(P.b[slot])return false;
   var dupK=units(p).some(function(v){return (CARDS[v.key].base||v.key)==key});var __gbHadSleep=key=='gbg'&&units(p).some(function(v){return elOf(v).indexOf('s')>=0});P.b[slot]=mkUnit(key,p);if(key=='gbg')P.b[slot].__gbHadSleep=__gbHadSleep;G.ls=slot;applyField(P.b[slot]);fieldShieldOne(P.b[slot]);onPlayCombos(p,P.b[slot]);anjEnter(P.b[slot]);if(dupK&&(c.ty||c.el))log(c.n+' \u0e0b\u0e49\u0e33 \u2014 \u0e44\u0e21\u0e48\u0e19\u0e31\u0e1a Synergy \u0e40\u0e1e\u0e34\u0e48\u0e21');log((p?'ศัตรู':'คุณ')+'ลง '+c.n);onEnter(P.b[slot]);
  }else if(c.k=='f'){
@@ -5528,3 +5531,18 @@ function rajangCheck(u){
  /* Slagtoth: เมื่อกลายเป็นธาตุน้ำถาวร (slaWater) ให้สลับเป็นรูปร่างน้ำบนสนาม */
  var _artUnitSla=artUnit;artUnit=function(u){var h=_artUnitSla.apply(this,arguments);if(u&&u.key==='sla'&&u.slaWater)h=h.replace('art art-sla ','art art-slaw ');return h}
 }catch(e){}})();
+
+/* ===== FINAL COST GUARD: ตรวจ Cost ชั้นนอกสุดก่อนลงการ์ดทุกประเภท ===== */
+(function(){
+ var _costGuardPlayCard0 = playCard0;
+ playCard0 = function(p,i,slot,tgt){
+  var P=G&&G.p&&G.p[p], key=P&&P.hand&&P.hand[i], c=key&&CARDS[key];
+  if(!P||!c||G.cur!==p)return false;
+  var remaining=Number(P.cost), required=Number(effCost(p,key));
+  if(!isFinite(remaining)||!isFinite(required)||required<0||required>remaining){
+   if(p===0)log('Cost ไม่พอ');
+   return false;
+  }
+  return _costGuardPlayCard0.apply(this,arguments);
+ };
+})();

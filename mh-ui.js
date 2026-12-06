@@ -70,7 +70,7 @@ const CONFIG = {
     // เรทออกต่อ 1 ครั้ง (รวม 100) — ไอเทมนับเป็น Common, สถานที่นับเป็น Rare
     // สมดุลใหม่: Apex+Disaster รวม 8% (เดิม 6%) · Epic 14% · ของพื้นฐานลดลงเล็กน้อย
     rates: { common: 48, rare: 30, epic: 14, apex: 6.5, disaster: 1.5 },
-    ultra: { rate: 0.1, tribes: ['ED', 'Lev'], els: ['d', 's'] },   // Disaster เผ่า Elder Dragon / Leviathan หรือธาตุมังกร / หลับ: รวมกันออกเพียง rate% ต่อครั้ง (ไม่รวมการันตี) · Disaster ที่เหลือคิดเรทตามสัดส่วนใบ
+    ultra: { rate: 0, tribes: ['ED', 'Lev'], els: ['d', 's'] },   // ปิดเรทแยกกลุ่มพิเศษ: การ์ด Disaster ทุกใบใช้เรทพื้นฐานเท่ากัน ยกเว้นใบหน้าตู้ที่เพิ่มเรท
     pity: { at: 220, softStart: 120, softStep: 0.8 },   // Disaster: ตั้งแต่ครั้งที่ softStart เรทเพิ่มครั้งละ softStep% (น้ำหนัก) · ครบ 'at' ครั้ง = การันตี
     apexPity: { at: 30 },          // ครบ N ครั้งโดยไม่ได้ Apex/Disaster = ครั้งถัดไปการันตี Apex ขึ้นไป (ตัวนับแยกจากตัวนับ Disaster)
     tenGuarantee: 'epic',         // สุ่ม 10 ครั้งการันตีอย่างน้อยระดับนี้ 1 ใบ
@@ -2228,7 +2228,7 @@ function pullOne(forceMin, banner) {
   const nb = banner === 'newbie' && S.newbie && !S.newbie.done;        // ตู้ผู้เล่นใหม่: นับการันตีแยก
   /* ตู้ผู้เล่นใหม่: สุ่มปกติไม่มี Apex/Disaster เลย — Apex ออกเฉพาะตอนการันตีครั้งที่ N · ตู้อื่น: การันตี Disaster อย่างเดียว */
   const PR0 = nb ? Object.assign({}, P, { apex: [], disaster: [] }) : P;
-  const PR = Object.assign({}, PR0, { disaster: PR0.disaster.filter(k => !isUltra(k)), ultra: PR0.disaster.filter(isUltra) });   // แยกกลุ่มพิเศษออกจาก Disaster ปกติ
+  const PR = Object.assign({}, PR0, { disaster: PR0.disaster.slice(), ultra: [] });   // Disaster ทุกใบอยู่ในพูลเดียวกัน โอกาสพื้นฐานเท่ากัน (ใบหน้าตู้ใช้ featuredBoost เพิ่มเรท)
   const soft = (!nb && G.pity.softStart && P.disaster.length && S.pity >= G.pity.softStart) ? (S.pity - G.pity.softStart + 1) * G.pity.softStep : 0;   // Disaster soft pity
   let tier = rollTier(PR, soft ? { disaster: soft } : null);
   let ultra = false; if (tier === 'ultra') { ultra = true; tier = 'disaster'; }   // ได้กลุ่มพิเศษ = นับเป็น Disaster ปกติสำหรับการันตี/ตัวนับ
@@ -2501,7 +2501,7 @@ function gachaResultHTML(res) {
 }
 function ratesHTML() {
   const G = CONFIG.gacha, bn = UI.gacha.banner, P0 = poolOf(bn), isNb = bn === 'newbie', P = isNb ? Object.assign({}, P0, { apex: [], disaster: [] }) : P0;
-  const uK = isNb ? [] : P.disaster.filter(isUltra), nK = P.disaster.length - uK.length, uR = uK.length ? ((G.ultra && G.ultra.rate) || 0) : 0;
+  const uK = [], nK = P.disaster.length, uR = 0; // ไม่มี Disaster กลุ่มเรทแยก
   const wt = r => (G.rates[r] || 0) * (r === 'disaster' && uK.length && P.disaster.length ? nK / P.disaster.length : 1);
   const sum = RARITY.filter(r => r === 'disaster' ? nK > 0 : P[r].length).reduce((a, r) => a + wt(r), 0) + uR || 1;
   const pct = r => { if (isNb && r === 'apex') return `ครั้งที่ ${CONFIG.newbie.pity} เท่านั้น`; if (!P[r].length || (r === 'disaster' && uK.length && !nK)) return '—'; const v = wt(r) / sum * 100; return (Math.round(v * 100) / 100) + '%'; };
@@ -2824,6 +2824,7 @@ function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-ru
    ไม่อ่าน/เขียน S.deck, S.owned, S.gold, S.gems, daily หรือประวัติการเล่น
 */
 const ENDLESS_KEYS = { run: 'mh_endless_run_v1', best: 'mh_endless_best_floor_v1' };
+let ENDLESS_STARTING = false; // true เฉพาะจังหวะที่ Endless เป็นผู้สั่งเริ่ม/กู้คืนเกม
 const ENDLESS = { active: false, phase: 'idle', wave: 1, deck: [], buffs: [], choices: [], state: null, best: 0, archetype: '' };
 function endlessRead(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
@@ -2860,6 +2861,10 @@ function endlessClear() {
   ENDLESS.active = false; ENDLESS.phase = 'idle'; ENDLESS.wave = 1;
   ENDLESS.deck = []; ENDLESS.buffs = []; ENDLESS.choices = []; ENDLESS.state = null; ENDLESS.hp = 500; ENDLESS.archetype = '';
 }
+// ออกจากโหมดโดยเก็บไฟล์เซฟไว้ แต่ห้ามให้เด็ค/สถานะ Endless ไหลไปยังโหมดอื่น
+function endlessSuspend() {
+  ENDLESS.active = false;
+}
 function endlessRandom(a) { return a[Math.floor(Math.random() * a.length)]; }
 function endlessShuffle(a) {
   const x = a.slice(); for (let i=x.length-1;i>0;i--) { const j=Math.floor(Math.random()*(i+1)); [x[i],x[j]]=[x[j],x[i]]; } return x;
@@ -2870,8 +2875,11 @@ const ENDLESS_ARCHETYPES = {
   defense: ['apt','kon','bar','bas','tet','rlu','gos','gam','vkh','kus','pot','mpot','xpot','dpow','lpow','wst','rst','fb']
 };
 function endlessStarterHTML() {
-  const active = endlessLoad();
-  const resume = active ? `<button class="mx-mode last" data-act="endlessResume"><b>⏯</b><span><strong>เล่นต่อจากเดิม</strong><small>ชั้น ${ENDLESS.wave} · เด็คชั่วคราว ${ENDLESS.deck.length} ใบ · ${ENDLESS.phase === 'battle' ? 'กำลังต่อสู้' : ENDLESS.phase === 'reward' ? 'เลือกรางวัล' : 'จุดพักแรม'}</small></span></button>` : '';
+  // อ่านข้อมูลเซฟเพื่อแสดงปุ่มเล่นต่อเท่านั้น ไม่เปิดใช้งาน ENDLESS.active จนกว่าจะกดเล่นต่อ
+  const saved = endlessRead(ENDLESS_KEYS.run, null);
+  const active = !!(saved && saved.version === 1 && Array.isArray(saved.deck));
+  const savedPhase = saved && saved.phase || 'battle';
+  const resume = active ? `<button class="mx-mode last" data-act="endlessResume"><b>⏯</b><span><strong>เล่นต่อจากเดิม</strong><small>ชั้น ${Math.max(1, +saved.wave || 1)} · เด็คชั่วคราว ${saved.deck.length} ใบ · ${savedPhase === 'battle' ? 'กำลังต่อสู้' : savedPhase === 'reward' ? 'เลือกรางวัล' : 'จุดพักแรม'}</small></span></button>` : '';
   return `<div class="mx-mh"><h3>♾️ Endless Draft Hunt</h3><button class="mx-x" data-act="close">✕</button></div>
     <p class="mx-desc">ล่าแบบไม่สิ้นสุด เด็คและรางวัลทั้งหมดใช้เฉพาะในโหมดนี้ ไม่แตะคลังการ์ดหรือทรัพยากรหลัก</p>
     ${resume}
@@ -2910,7 +2918,8 @@ function endlessStartBattle() {
   closeModal(); API.hide();
   try {
     if (typeof window.startGame !== 'function') throw new Error('startGame missing');
-    window.startGame();
+    ENDLESS_STARTING = true;
+    try { window.startGame(); } finally { ENDLESS_STARTING = false; }
     const g = curG();
     if (!g || !g.p) throw new Error('game state missing');
     g._mxEndless = 1; g._mxLv = 'normal'; g._mxDone = false; g.p[0].hp = Math.min(500, Math.max(0, ENDLESS.hp || 500));
@@ -2940,7 +2949,8 @@ function endlessResume() {
     const snapshot = ENDLESS.state;
     API.hide();
     try {
-      window.startGame();
+      ENDLESS_STARTING = true;
+      try { window.startGame(); } finally { ENDLESS_STARTING = false; }
       if (snapshot) window.G = JSON.parse(JSON.stringify(snapshot));
       const g = curG(); if (g) { g._mxEndless = 1; g._mxDone = false; }
       sel = null; busy = false; TGX_LOCK = 0;
@@ -3034,7 +3044,7 @@ function endlessInit() {
   }
   if (!document.getElementById('mx-endless-exit')) {
     const b=document.createElement('button'); b.id='mx-endless-exit'; b.textContent='↩ บันทึก / ออก';
-    b.onclick=()=>{ endlessSave(); API.show(); openModal(endlessStarterHTML()); };
+    b.onclick=()=>{ endlessSave(); endlessSuspend(); API.show(); openModal(endlessStarterHTML()); };
     document.body.appendChild(b);
   }
   setInterval(()=>{
@@ -3869,7 +3879,11 @@ function hookGame() {
         return base;
       };
       mk.__mhui = 1; window.mkDeck = mk;
-      window.startGame = function () { calls = 0; return _sg.apply(this, arguments); };
+      window.startGame = function () {
+        calls = 0;
+        if (!ENDLESS_STARTING && ENDLESS.active) endlessSuspend();
+        return _sg.apply(this, arguments);
+      };
     }
     if (typeof window.mkUnit === 'function' && !window.mkUnit.__mhEndless) {
       const _mu = window.mkUnit;
