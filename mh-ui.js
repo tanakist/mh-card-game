@@ -3954,6 +3954,22 @@ function hookBattle() {
         return ok;
       };
       wrappedPlay.__mhDaily = 1; window.playCard = wrappedPlay;
+      /* DIAG: ถ้า playCard โยน error ในโหมดด่าน ให้โชว์ข้อความ + log stack แล้วโยนต่อ (ไม่เปลี่ยนพฤติกรรมเกม) */
+      if (!window.playCard.__mhDiag) {
+        const _diagPlay = window.playCard;
+        const diagPlay = function () {
+          try { return _diagPlay.apply(this, arguments); }
+          catch (e) {
+            const g = curG();
+            if (g && g._mxQuest) {
+              console.error('[MHUI][ด่าน ' + g._mxQuest + '] playCard error', e);
+              try { toast('⚠ playCard error: ' + ((e && e.message) || e)); } catch (_) {}
+            }
+            throw e;
+          }
+        };
+        diagPlay.__mhDiag = 1; window.playCard = diagPlay;
+      }
     }
     ['attackUnit','attackPlayer'].forEach(function (name) {
       const oldAttack = window[name];
