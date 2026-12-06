@@ -52,21 +52,31 @@ const CONFIG = {
     surrenderBtnCss: 'top:calc(8px + env(safe-area-inset-top,0px));right:8px'   // ตำแหน่งปุ่มยอมแพ้ในเกม (ย้ายได้)
   },
   newbie: { pity: 50 },   // ตู้ผู้เล่นใหม่ (เฉพาะไอดีใหม่) การันตี Apex/Disaster ภายใน N ครั้ง · ปิดตู้เมื่อได้ Apex ขึ้นไป · ตั๋วเริ่มต้นดูที่ start.tickets
+  cycle: {
+    hours: 12,                    // ความยาวรอบรีเซ็ต (ชม.) — รอบเริ่ม 00:00 / 12:00 ตามเวลาเครื่อง · ใช้ร่วมกันทั้งร้านค้า/หน้าตู้/ด่าน/เรดบอส/ท้าทาย
+    questBonusScale: 1,           // รางวัลผ่านด่านรอบละครั้ง = รางวัลผ่านครั้งแรก (💎🎫🪙 ไม่รวมการ์ด) × ค่านี้ · ถ้าเศรษฐกิจเฟ้อให้ลด เช่น 0.25
+    cndFeatured: 2,               // จำนวนเควสต์ท้าทาย "เด่นประจำรอบ" (สุ่มหมุนทุกรอบ)
+    cndFeaturedMul: 2,            // ตัวคูณรางวัลของเควสต์เด่นประจำรอบ (โบนัสรอบ + รางวัลชนะซ้ำ)
+    raidStack: true,              // true = คะแนนเรดบอสทุกครั้งที่เล่นในรอบเดียวกันทบกัน · false = นับแค่ครั้งที่ดีที่สุดของรอบ
+    raidFeaturedMul: 1.5          // บอสเด่นประจำรอบ (สลับ Alatreon/Fatalis ทุกรอบ) ได้รางวัลตามระดับคะแนน × ค่านี้
+  },
   shop: {
-    slots: 5,                 // จำนวนการ์ดต่อวัน
+    slots: 5,                 // จำนวนการ์ดต่อรอบ (12 ชม.)
     apexChance: 0.3,          // โอกาสที่แต่ละช่อง (ที่ไม่ใช่ช่อง Disaster) จะเป็น Apex แทน Epic
-    disasterChance: 0.2,      // โอกาสที่วันนั้นจะมี Disaster วางขาย (มีได้ไม่เกิน 1 ใบ/วัน)
+    disasterChance: 0.2,      // โอกาสที่รอบนั้นจะมี Disaster วางขาย (มีได้ไม่เกิน 1 ใบ/รอบ)
     prices: { epic: 2000, apex: 8000, disaster: 25000 }   // ราคา (เหรียญทอง) ตามระดับความหายาก
   },
   gacha: {
     // เรทออกต่อ 1 ครั้ง (รวม 100) — ไอเทมนับเป็น Common, สถานที่นับเป็น Rare
-    rates: { common: 52, rare: 30, epic: 12, apex: 5, disaster: 1 },
-    pity: { at: 500 },             // ครบ N ครั้งโดยไม่ได้ Apex/Disaster = ครั้งถัดไปการันตี
-    tenGuarantee: 'rare',         // สุ่ม 10 ครั้งการันตีอย่างน้อยระดับนี้ 1 ใบ
+    // สมดุลใหม่: Apex+Disaster รวม 8% (เดิม 6%) · Epic 14% · ของพื้นฐานลดลงเล็กน้อย
+    rates: { common: 48, rare: 30, epic: 14, apex: 6.5, disaster: 1.5 },
+    pity: { at: 220, softStart: 120, softStep: 0.8 },   // Disaster: ตั้งแต่ครั้งที่ softStart เรทเพิ่มครั้งละ softStep% (น้ำหนัก) · ครบ 'at' ครั้ง = การันตี
+    apexPity: { at: 30 },          // ครบ N ครั้งโดยไม่ได้ Apex/Disaster = ครั้งถัดไปการันตี Apex ขึ้นไป (ตัวนับแยกจากตัวนับ Disaster)
+    tenGuarantee: 'epic',         // สุ่ม 10 ครั้งการันตีอย่างน้อยระดับนี้ 1 ใบ
     cost: { one: { ticket: 1, gems: 160 }, ten: { ticket: 10, gems: 1500 } },  // ใช้ตั๋วก่อน ไม่พอใช้เพชร
     dupeGold: { common: 10, rare: 30, epic: 80, apex: 250, disaster: 600 },    // ได้ซ้ำเกินโควตา → แปลงเป็นเหรียญ
-    featured: [],                                                              // การ์ดไฮไลต์ — ว่างไว้ = ไม่มีใบไหนเรทพิเศษ (ใส่คีย์การ์ดเช่น ['fat'] เพื่อเปิดใช้)
-    featuredBoost: 0.5,           // โอกาสที่ Apex/Disaster จะเป็นใบไฮไลต์ (ถ้ามีในระดับนั้น)
+    featuredSet: { apex: 2, disaster: 1 },     // หน้าตู้ต่อรอบ: Apex 2 ใบ + Disaster 1 ใบ (คัดจากยูนิตทั้งหมด หมุนเวียนทุกรอบ ไม่ซ้ำรอบก่อน)
+    featuredBoost: { apex: 0.55, disaster: 0.5 },   // เมื่อสุ่มได้ระดับนั้น โอกาสที่จะเป็น "ใบหน้าตู้" (ที่เหลือสุ่มจากทั้งระดับ)
     bannerShow: ['kus', 'fat', 'ala'],   // การ์ดโชว์หน้าตู้ปกติ (แค่ภาพประกอบ ไม่มีผลกับเรท)
     banners: [],   // ตู้ธาตุที่เปิดให้สุ่ม — ว่าง = มีตู้ปกติตู้เดียว · เปิดแยกทีหลังได้เช่น ['f','t','w','i','d']
     lowTierMax: 'epic'            // ในตู้ธาตุ: ยูนิตธาตุอื่นยังออกได้ตั้งแต่ระดับนี้ลงไป (Apex/Disaster ออกเฉพาะธาตุของตู้)
@@ -362,7 +372,9 @@ function normalizeS() {
   ['cleared', 'claimed'].forEach(k => { if (!S.quests[k] || typeof S.quests[k] !== 'object') S.quests[k] = {}; });
   ['raid', 'raidFat'].forEach(key => {                             // สถิติเรดบอส: raid = Alatreon · raidFat = Fatalis (คะแนนสูงสุด/รางวัลที่รับแล้ว)
     S[key] = (S[key] && typeof S[key] === 'object') ? S[key] : {};
-    ['best', 'bestTurns', 'runs', 'last', 'sub'].forEach(k => { S[key][k] = Math.max(0, Math.floor(+S[key][k] || 0)); });
+    const hadSingle = S[key].single !== undefined;   // single = คะแนนตาเดียวสูงสุด (เซฟเก่า: best เดิมคือค่าตาเดียว)
+    ['best', 'bestTurns', 'runs', 'last', 'sub', 'single'].forEach(k => { S[key][k] = Math.max(0, Math.floor(+S[key][k] || 0)); });
+    if (!hadSingle) S[key].single = S[key].best;   // best = คะแนนสะสมรอบ (12 ชม.) สูงสุด
     if (!S[key].claimed || typeof S[key].claimed !== 'object') S[key].claimed = {};
   });
   S.cnd = (S.cnd && typeof S.cnd === 'object') ? S.cnd : {};     // โหมดท้าทายเงื่อนไขพิเศษ: ผ่านแล้ว/รับรางวัลแล้ว/สถิติดีที่สุด/จำนวนครั้ง
@@ -377,6 +389,8 @@ function normalizeS() {
   if (!(titleOf(S.ach.title) && S.ach.claimed[S.ach.title])) S.ach.title = '';
   achSyncSeen();
   if (S.newbie && !S.newbie.done) UI.gacha.banner = 'newbie';
+  S.apexPity = Math.max(0, Math.floor(+S.apexPity || 0));   // ตัวนับการันตี Apex ขึ้นไป (ตู้ปกติ)
+  ensureCycle();
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
   ensureDaily();
   save();
@@ -418,6 +432,72 @@ function ensureDaily() {
     S.daily.claimed = S.daily.claimed || {};
   }
 }
+/* =====================================================================
+   12-HOUR CYCLE — รอบรีเซ็ตทุก 12 ชั่วโมง (เริ่ม 00:00 และ 12:00 ตามเวลาเครื่อง)
+   ใช้ร่วมกัน: ร้านค้า · หน้าตู้กาชา · รางวัลผ่านด่าน · เรดบอส · โหมดท้าทาย
+   S.cyc = { key, quest:{[ด่าน]:true}, cnd:{[เควสต์]:true}, raid:{[บอส]:{score,runs,claimed:{}}} } — เปลี่ยนรอบเมื่อไรล้างทั้งก้อน
+   ===================================================================== */
+function cycleInfo(now) {
+  now = now || Date.now();
+  const H = Math.max(1, CONFIG.cycle.hours) * 3600000, d = new Date(now), y = d.getFullYear(), m = d.getMonth(), dd = d.getDate();
+  const d0 = new Date(y, m, dd).getTime(), d1 = new Date(y, m, dd + 1).getTime();
+  const idx = Math.floor((now - d0) / H), start = d0 + idx * H, end = Math.min(start + H, d1);
+  return { key: y + '-' + String(m + 1).padStart(2, '0') + '-' + String(dd).padStart(2, '0') + '#' + idx, start, end, left: Math.max(0, end - now) };
+}
+function cycleNo() {                                          // เลขรอบต่อเนื่อง (เพิ่มทีละ 1 ทุกรอบ) ใช้หมุนหน้าตู้/บอสเด่น
+  const ci = cycleInfo(), loc = ci.start - new Date(ci.start).getTimezoneOffset() * 60000;
+  return Math.round(loc / (Math.max(1, CONFIG.cycle.hours) * 3600000));
+}
+function fmtLeft(ms) { const s = Math.max(0, Math.floor(ms / 1000)), p = n => String(n).padStart(2, '0'); return p(Math.floor(s / 3600)) + ':' + p(Math.floor(s % 3600 / 60)) + ':' + p(s % 60); }
+const cdHTML = label => `<div class="mx-cycle"><span>⏳ ${label}</span><b data-mx-cd>${fmtLeft(cycleInfo().left)}</b></div>`;
+function ensureCycle() {                                      // คืน true เมื่อเพิ่งข้ามรอบ (ล้างสถานะรอบเดิมแล้ว)
+  const ci = cycleInfo();
+  if (!S.cyc || typeof S.cyc !== 'object' || S.cyc.key !== ci.key) { S.cyc = { key: ci.key, quest: {}, cnd: {}, raid: {} }; save(); return true; }
+  ['quest', 'cnd', 'raid'].forEach(k => { if (!S.cyc[k] || typeof S.cyc[k] !== 'object') S.cyc[k] = {}; });
+  return false;
+}
+function cycBonus(f, mul) {                                   // รางวัลผ่านด่าน/ท้าทายรอบละครั้ง (ไม่รวมการ์ด)
+  const k = (+CONFIG.cycle.questBonusScale || 0) * (mul || 1), v = x => Math.round((+x || 0) * k);
+  return { gems: v(f.gems), tickets: v(f.tickets), gold: v(f.gold) };
+}
+function cndFeatured() {                                      // เควสต์ท้าทายเด่นประจำรอบ (สุ่มจากรหัสรอบ — ทุกเครื่องได้ชุดเดียวกัน)
+  const rng = seededRng('mhcnd:' + cycleInfo().key), ids = CNDS.map(c => c.id), out = [];
+  while (out.length < Math.min(CONFIG.cycle.cndFeatured, ids.length)) out.push(ids.splice(Math.floor(rng() * ids.length), 1)[0]);
+  return out;
+}
+const cndMul = id => cndFeatured().indexOf(id) >= 0 ? (CONFIG.cycle.cndFeaturedMul || 1) : 1;
+const raidFeaturedId = () => (cycleNo() % 2 ? 'fat' : 'ala');  // บอสเด่นประจำรอบ สลับทุก 12 ชม.
+function raidCyc(c) {                                         // คะแนนสะสม/รางวัลที่รับแล้วของบอสนั้นในรอบนี้
+  ensureCycle(); c = c || RAID;
+  let x = S.cyc.raid[c.id]; if (!x || typeof x !== 'object') x = S.cyc.raid[c.id] = { score: 0, runs: 0, claimed: {} };
+  x.score = Math.max(0, +x.score || 0); x.runs = Math.max(0, Math.floor(+x.runs || 0)); if (!x.claimed || typeof x.claimed !== 'object') x.claimed = {};
+  return x;
+}
+let _gf = null;
+function gachaFeatured() {                                    // หน้าตู้ประจำรอบ: Apex 2 + Disaster 1 — หมุนเป็นลำดับสลับคงที่ (ไม่ซ้ำรอบก่อนหน้า)
+  const ci = cycleInfo(); if (_gf && _gf.key === ci.key) return _gf.keys;
+  const n = cycleNo(), F = CONFIG.gacha.featuredSet || {};
+  const order = (tier, seed) => { const a = UNIT_KEYS.filter(k => tierOf(CARDS[k]) === tier).sort(), rng = seededRng(seed); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  const take = (arr, cnt) => { const out = []; for (let i = 0; i < Math.min(cnt, arr.length); i++) out.push(arr[(n * cnt + i) % arr.length]); return out; };
+  const keys = take(order('apex', 'mhfeat:apex'), F.apex || 0).concat(take(order('disaster', 'mhfeat:disaster'), F.disaster || 0));
+  _gf = { key: ci.key, keys }; return keys;
+}
+let CYC_LAST = null;
+function cycleTick() {                                        // ทุก 1 วินาที: อัปเดตตัวนับถอยหลังทุกจุด · ข้ามรอบ → รีเซ็ต + รีเฟรชหน้า
+  const ci = cycleInfo(), txt = fmtLeft(ci.left);
+  document.querySelectorAll('[data-mx-cd]').forEach(el => { if (el.textContent !== txt) el.textContent = txt; });
+  if (CYC_LAST && CYC_LAST !== ci.key) {
+    ensureCycle();
+    if (root && root.classList.contains('on')) {
+      if (UI.page === 'shop' && modalEl.classList.contains('on')) closeModal();           // กันกดซื้อจากหน้าต่างของสินค้าชุดเก่า
+      if (['shop', 'gacha', 'raid'].indexOf(UI.page) >= 0 && !modalEl.classList.contains('on') && !rvEl()) renderView(true);
+      toast('🔄 เริ่มรอบ 12 ชั่วโมงใหม่ — รีเซ็ตร้านค้า/หน้าตู้/เรดบอส/ด่านแล้ว');
+    }
+  }
+  CYC_LAST = ci.key;
+}
+function cycleInit() { CYC_LAST = cycleInfo().key; setInterval(cycleTick, 1000); }
+
 function bumpDaily(stat, amount = 1) {
   ensureDaily();
   S.daily[stat] = (S.daily[stat] || 0) + amount;
@@ -622,6 +702,7 @@ function questFirstHTML(q) {
 function questBoardHTML() {
   return `<div class="mx-mh"><h3>🗺 โหมดด่านล่า <small>Hunt Quests</small></h3><button class="mx-x" data-act="close">✕</button></div>
     <div class="mx-dim-t">ผ่านแล้ว <b>${questDone()}/${QUESTS.length}</b> ด่าน · ผ่านด่านก่อนหน้าเพื่อปลดล็อกด่านถัดไป</div>
+    ${cdHTML('รางวัลผ่านด่านรีเซ็ตใน')}
     <div class="mx-qlist">${QUESTS.map(q => {
       const lk = !questUnlocked(q.id), cl = questCleared(q.id);
       return `<button class="mx-quest ${lk ? 'lock' : ''} ${cl ? 'clear' : ''}" data-act="questPick" data-id="${q.id}"><b>${lk ? '🔒' : q.icon}</b>
@@ -630,6 +711,7 @@ function questBoardHTML() {
     <div class="mx-row"><button class="mx-btn alt" data-act="modeBack">‹ กลับ</button></div>`;
 }
 function questDetailHTML(id) {
+  ensureCycle();
   const q = QUESTS.find(x => x.id === id); if (!q) return questBoardHTML();
   const b = CARDS[q.boss], f = CARDS[q.field], cl = questCleared(id), claimed = !!(S.quests.claimed && S.quests.claimed[id]);
   return `<div class="mx-mh"><h3>${'★'.repeat(q.stars)} ${esc(q.name)}${cl ? ' <i class="mx-clear in">CLEAR!</i>' : ''}</h3><button class="mx-x" data-act="close">✕</button></div>
@@ -643,7 +725,8 @@ function questDetailHTML(id) {
       </div></div>
     <div class="mx-qfx"><b>🌍 Field Effect: ${esc(f.n)}</b><p>${esc(f.d || '')}</p><small>มีผลตั้งแต่เริ่มเกม (วางสถานที่ใบใหม่ทับได้ตามกติกา)</small></div>
     <div class="mx-qrw"><b>🎁 รางวัลผ่านด่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(q)}</div>
-      <small>เล่นซ้ำ: ชนะ 🪙${q.win.gold} 💎${q.win.gems} · แพ้ 🪙${q.lose.gold} 💎${q.lose.gems}</small></div>
+      <small>เล่นซ้ำ: ชนะ 🪙${q.win.gold} 💎${q.win.gems} · แพ้ 🪙${q.lose.gold} 💎${q.lose.gems}</small>
+      <small>🔄 โบนัสประจำรอบ: ชนะครั้งแรกของทุกรอบ 12 ชม. รับซ้ำได้ → ${questFirstHTML({ first: cycBonus(q.first) })} ${S.cyc.quest[q.id] ? '<span class="ok">✔ รอบนี้รับแล้ว</span>' : '<b>🎁 รอบนี้ยังรับได้</b>'}</small>${cdHTML('รางวัลผ่านด่านรีเซ็ตใน')}</div>
     ${presetBarHTML('quest:' + q.id)}
     <div class="mx-row"><button class="mx-btn alt" data-act="modeQuest">‹ กลับ</button><button class="mx-btn" data-act="questStart" data-id="${q.id}">⚔ ออกล่า!</button></div>`;
 }
@@ -687,13 +770,18 @@ function showQuestReward(res, g) {
   clearQuestBanner();
   recordDailyBattle(res, g);
   const st = QUESTS.find(q => q.id === g._mxQuest); if (!st) return;
-  const r = { gold: 0, gems: 0, tickets: 0 }; let got = null, unlocked = null, first = false;
+  const r = { gold: 0, gems: 0, tickets: 0 }; let got = null, unlocked = null, first = false, cyc = false;
   if (res === 'win') {
     if (!S.quests.claimed[st.id]) {                          // รางวัลครั้งแรก: ตั้งธงก่อนให้รางวัลเสมอ → รับซ้ำไม่ได้
       first = true; S.quests.claimed[st.id] = true; S.quests.cleared[st.id] = Date.now();
       r.gems += st.first.gems || 0; r.tickets += st.first.tickets || 0; r.gold += st.first.gold || 0;
       if (st.first.card) got = grantCard(st.first.card);
       unlocked = QUESTS.find(q => q.id === st.id + 1) || null;
+      ensureCycle(); S.cyc.quest[st.id] = true;              // นับเป็นรางวัลรอบนี้แล้ว (ไม่จ่ายซ้ำในรอบเดียวกัน)
+    } else if (!(ensureCycle(), S.cyc.quest[st.id])) {       // รางวัลผ่านด่านประจำรอบ: ชนะครั้งแรกของแต่ละรอบ 12 ชม. = รับโบนัสอีกครั้ง
+      S.cyc.quest[st.id] = true; cyc = true;
+      const b = cycBonus(st.first); r.gems += b.gems; r.tickets += b.tickets; r.gold += b.gold;
+      if (!S.quests.cleared[st.id]) S.quests.cleared[st.id] = Date.now();
     } else {
       r.gold += st.win.gold; r.gems += st.win.gems;
       if (!S.quests.cleared[st.id]) S.quests.cleared[st.id] = Date.now();
@@ -707,6 +795,7 @@ function showQuestReward(res, g) {
   const el = document.createElement('div'); el.id = 'mx-reward';
   el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
   el.innerHTML = `${lbl}<br>` + (first ? '<small style="color:#8fe08f">🎉 รางวัลผ่านด่านครั้งแรก</small><br>' : '') +
+    (cyc ? '<small style="color:#8fe08f">🔄 รางวัลผ่านด่านประจำรอบ (รีเซ็ตทุก 12 ชม.)</small><br>' : '') +
     (res === 'surrender' ? '' : `<b>${amt || '—'}</b><br>`) +
     (got ? `<small>🃏 ${esc(CARDS[got.key].n)} ${got.isNew ? '<b style="color:#ffd36a">NEW!</b>' : `(มีครบโควตาแล้ว → 🪙 +${got.gold})`}</small><br>` : '') +
     (unlocked ? `<small style="color:#8fe08f">🔓 ปลดล็อกด่าน ${unlocked.stars}★ ${esc(unlocked.name)} แล้ว</small><br>` : '') +
@@ -762,16 +851,20 @@ function cndDeckCheck(c, deck) {                              // คืนรา
 const cndPool = c => ALL_KEYS.filter(k => S.owned[k] && c.ok(k)).reduce((a, k) => a + Math.min(S.owned[k], copyLimit(k)), 0);
 const cndBestTxt = id => { const b = S.cnd.best[id]; return b ? `⏱ เร็วสุด ${b.turns} เทิร์น · ❤ HP เหลือ ${b.hp}` : 'ยังไม่มีสถิติ'; };
 function cndBoardHTML() {
+  ensureCycle();
+  const FT = cndFeatured();
   return `<div class="mx-mh"><h3>🎯 โหมดท้าทาย <small>Challenge</small></h3><button class="mx-x" data-act="close">✕</button></div>
-    <div class="mx-dim-t">ผ่านแล้ว <b>${cndDone()}/${CNDS.length}</b> เควสต์ · จัดเด็คให้ตรงเงื่อนไขพิเศษ แล้วเอาชนะ AI ให้ได้ · รางวัลครั้งแรกรับได้ครั้งเดียว</div>
+    <div class="mx-dim-t">ผ่านแล้ว <b>${cndDone()}/${CNDS.length}</b> เควสต์ · จัดเด็คให้ตรงเงื่อนไขพิเศษ แล้วเอาชนะ AI ให้ได้ · รางวัลผ่านครั้งแรกรับได้ครั้งเดียว + โบนัสรอบละครั้ง (รีเซ็ตทุก 12 ชม.)</div>
+    ${cdHTML('เควสต์เด่น/โบนัสรอบใหม่ใน')}
     <div class="mx-qlist">${CNDS.map(c => {
       const cl = cndCleared(c.id), w = S.cnd.wins[c.id] || 0, r = S.cnd.runs[c.id] || 0;
       return `<button class="mx-quest ${cl ? 'clear' : ''}" data-act="cndPick" data-id="${c.id}"><b>${c.icon}</b>
-        <span><strong>${esc(c.name)}</strong><small>${esc(c.en)} · AI ${AI_LV_NAME[c.ai]} · ชนะ ${w}/${r} ครั้ง</small><small>${c.rules.map(esc).join(' · ')}</small><small>${cndBestTxt(c.id)}</small></span>${cl ? '<i class="mx-clear">ผ่านแล้ว</i>' : ''}</button>`;
+        <span><strong>${esc(c.name)}${FT.indexOf(c.id) >= 0 ? ` <em class="mx-star">⭐ เด่นประจำรอบ ×${CONFIG.cycle.cndFeaturedMul}</em>` : ''}</strong><small>${esc(c.en)} · AI ${AI_LV_NAME[c.ai]} · ชนะ ${w}/${r} ครั้ง</small><small>${c.rules.map(esc).join(' · ')}</small><small>${cndBestTxt(c.id)}</small></span>${cl ? '<i class="mx-clear">ผ่านแล้ว</i>' : ''}</button>`;
     }).join('')}</div>
     <div class="mx-row"><button class="mx-btn alt" data-act="modeBack">‹ กลับ</button></div>`;
 }
 function cndDetailHTML(id) {
+  ensureCycle();
   const c = cndOf(id); if (!c) return cndBoardHTML();
   const chk = cndDeckCheck(c, S.deck), base = validateDeck(S.deck), cl = cndCleared(id), claimed = !!S.cnd.claimed[id], pool = cndPool(c), size = CONFIG.deck.size;
   const st = chk.ok && base.ok ? '<span style="color:#8fe08f">✅ เด็คปัจจุบันตรงเงื่อนไข พร้อมสู้</span>'
@@ -781,7 +874,8 @@ function cndDetailHTML(id) {
     <div class="mx-qfx"><b>📜 กติกาพิเศษ</b>${c.rules.map(r => `<p>${esc(r)}</p>`).join('')}<small>ตรวจเด็คก่อนเริ่ม · กติกาถูกบังคับใช้ตลอดการดวล · AI ระดับ ${AI_LV_NAME[c.ai]}</small></div>
     <div class="mx-own">${st}<br>การ์ดในคลังที่ใช้ได้ตามเงื่อนไข <b>${pool}</b>/${size} ใบ<br>🏅 ${cndBestTxt(id)}</div>
     <div class="mx-qrw"><b>🎁 รางวัลผ่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(c)}</div>
-      <small>เล่นซ้ำแล้วชนะ: 🪙${c.win.gold} 💎${c.win.gems} · แพ้/ยอมแพ้ไม่ได้รางวัล</small></div>
+      <small>เล่นซ้ำแล้วชนะ: 🪙${Math.round(c.win.gold * cndMul(id))} 💎${Math.round(c.win.gems * cndMul(id))} · แพ้/ยอมแพ้ไม่ได้รางวัล</small>
+      <small>🔄 โบนัสประจำรอบ: ชนะครั้งแรกของทุกรอบ 12 ชม. รับซ้ำได้ → ${questFirstHTML({ first: cycBonus(c.first, cndMul(id)) })} ${S.cyc.cnd[id] ? '<span class="ok">✔ รอบนี้รับแล้ว</span>' : '<b>🎁 รอบนี้ยังรับได้</b>'}${cndMul(id) > 1 ? ' · <b style="color:#ffd36a">⭐ เด่นประจำรอบ ×' + cndMul(id) + '</b>' : ''}</small>${cdHTML('โบนัสรอบใหม่ใน')}</div>
     ${presetBarHTML('cnd:' + id, c)}${presetSaveRow('cnd:' + id)}
     <div class="mx-row"><button class="mx-btn alt" data-act="modeCnd">‹ กลับ</button>${pool >= size ? `<button class="mx-btn alt" data-act="cndAuto" data-id="${id}">🎲 Auto-Build ตามเงื่อนไข</button>` : ''}<button class="mx-btn" data-act="cndStart" data-id="${id}">⚔ เริ่มท้าทาย</button></div>`;
 }
@@ -827,7 +921,7 @@ function showCndReward(res, g) {
   clearQuestBanner();
   recordDailyBattle(res, g);
   const c = cndOf(g._mxCnd); if (!c) return;
-  const r = { gold: 0, gems: 0, tickets: 0 }; let got = null, first = false, rec = false;
+  const r = { gold: 0, gems: 0, tickets: 0 }; let got = null, first = false, rec = false, cyc = false; const fm = cndMul(c.id);
   const turns = Math.max(1, g.p[0].tn || 1), hp = Math.max(0, Math.round(g.p[0].hp || 0));
   if (res !== 'surrender') S.cnd.runs[c.id] = (S.cnd.runs[c.id] || 0) + 1;
   if (res === 'win') {
@@ -838,8 +932,13 @@ function showCndReward(res, g) {
       first = true; S.cnd.claimed[c.id] = true; S.cnd.cleared[c.id] = Date.now();
       r.gems += c.first.gems || 0; r.tickets += c.first.tickets || 0; r.gold += c.first.gold || 0;
       if (c.first.card && CARDS[c.first.card]) got = grantCard(c.first.card);
+      ensureCycle(); S.cyc.cnd[c.id] = true;
+    } else if (!(ensureCycle(), S.cyc.cnd[c.id])) {           // โบนัสประจำรอบ: ชนะครั้งแรกของแต่ละรอบ 12 ชม. (เควสต์เด่นประจำรอบ ×N)
+      S.cyc.cnd[c.id] = true; cyc = true;
+      const b = cycBonus(c.first, fm); r.gems += b.gems; r.tickets += b.tickets; r.gold += b.gold;
+      if (!S.cnd.cleared[c.id]) S.cnd.cleared[c.id] = Date.now();
     } else {
-      r.gold += c.win.gold; r.gems += c.win.gems;
+      r.gold += Math.round(c.win.gold * fm); r.gems += Math.round(c.win.gems * fm);
       if (!S.cnd.cleared[c.id]) S.cnd.cleared[c.id] = Date.now();
     }
   }
@@ -851,6 +950,8 @@ function showCndReward(res, g) {
   const el = document.createElement('div'); el.id = 'mx-reward';
   el.style.cssText = 'margin:6px 0 10px;text-align:center;font-size:15px;line-height:1.6;color:#f0cf72';
   el.innerHTML = `${lbl}<br>` + (first ? '<small style="color:#8fe08f">🎉 รางวัลผ่านครั้งแรก</small><br>' : '') +
+    (cyc ? '<small style="color:#8fe08f">🔄 โบนัสประจำรอบ (รีเซ็ตทุก 12 ชม.)</small><br>' : '') +
+    (fm > 1 && res === 'win' ? '<small style="color:#ffd36a">⭐ เควสต์เด่นประจำรอบ — รางวัล ×' + fm + '</small><br>' : '') +
     (res === 'win' ? `<b>${amt || '—'}</b><br>` : '') +
     (got ? `<small>🃏 ${esc(CARDS[got.key].n)} ${got.isNew ? '<b style="color:#ffd36a">NEW!</b>' : `(มีครบโควตาแล้ว → 🪙 +${got.gold})`}</small><br>` : '') +
     (res === 'win' ? `<small>⏱ ${turns} เทิร์น · ❤ HP เหลือ ${hp}${rec ? ' · <b style="color:#ff5a4d">🆕 สถิติใหม่!</b>' : ''}</small><br>` : '') +
@@ -1700,15 +1801,15 @@ async function raidSubmit(c) {                      // ส่งคะแนน�
 
 /* ---- หน้าเมนูเรดบอส (เลือกสลับบอส) ---- */
 function raidTiersHTML(c) {
-  const r = rsOf(c), max = c.tiers[c.tiers.length - 1].score;
-  return `<div class="mx-bar"><i style="width:${Math.min(100, r.best / max * 100)}%"></i></div>` + c.tiers.map(t => {
-    const ok = !!r.claimed[t.id];
-    return `<div class="mx-rtier ${ok ? 'ok' : ''}"><b>${fmt(t.score)}+</b><span>${raidTierTxt(t)}</span><em>${ok ? '✔ รับแล้ว' : (r.best >= t.score ? '🎁 รับตอนจบรอบถัดไป' : 'ยังไม่ถึง')}</em></div>`;
+  const cy = raidCyc(c), max = c.tiers[c.tiers.length - 1].score, fm = raidFeaturedId() === c.id ? (CONFIG.cycle.raidFeaturedMul || 1) : 1;
+  return `<div class="mx-bar"><i style="width:${Math.min(100, cy.score / max * 100)}%"></i></div>` + c.tiers.map(t => {
+    const ok = !!cy.claimed[t.id], tt = fm > 1 ? Object.assign({}, t, { gems: Math.round((t.gems || 0) * fm), tickets: Math.round((t.tickets || 0) * fm), gold: Math.round((t.gold || 0) * fm) }) : t;
+    return `<div class="mx-rtier ${ok ? 'ok' : ''}"><b>${fmt(t.score)}+</b><span>${raidTierTxt(tt)}</span><em>${ok ? '✔ รับแล้ว' : 'อีก ' + fmt(Math.max(0, t.score - cy.score))}</em></div>`;
   }).join('');
 }
 function raidHTML() {
-  const C = raidSel(), r = rsOf(C), v = validateDeck(S.deck), fat = C.kind === 'fatalis';
-  const tabs = Object.values(RAIDS).map(b => `<button class="mx-rtab ${b.id === C.id ? 'on' : ''}" data-act="raidPick" data-b="${b.id}"><b>${b.icon}</b><span>${esc(b.name)}<small>${esc(b.sub)}</small></span></button>`).join('');
+  const C = raidSel(), r = rsOf(C), cy = raidCyc(C), isFeat = raidFeaturedId() === C.id, v = validateDeck(S.deck), fat = C.kind === 'fatalis';
+  const tabs = Object.values(RAIDS).map(b => `<button class="mx-rtab ${b.id === C.id ? 'on' : ''}" data-act="raidPick" data-b="${b.id}"><b>${b.icon}</b><span>${esc(b.name)}${raidFeaturedId() === b.id ? ' ⭐' : ''}<small>${esc(b.sub)}</small></span></button>`).join('');
   const chips = fat ? [chipHTML('👹 Elder Dragon', '#d0452f'), chipHTML('🔥 ธาตุไฟ', '#c0462f'), chipHTML('⏱ ' + C.turns + ' เทิร์น', '#4f8fd0'), chipHTML('3 เฟส · Head Break', '#a05bd0')]
     : [chipHTML('👹 Elder Dragon', '#d0452f'), chipHTML('❤ HP ' + fmt(C.hp), '#7a6226'), chipHTML('⏱ ' + C.turns + ' เทิร์น', '#4f8fd0'), chipHTML('3 เฟสธาตุ', '#a05bd0')];
   const rules = fat ? [
@@ -1735,15 +1836,19 @@ function raidHTML() {
       <div class="mx-raidtop"><div class="mx-show-card">${cardHTML(C.boss)}</div>
         <div class="mx-raidinfo"><h3>${esc(C.name)} <small>${esc(C.sub)}</small></h3>
           <div class="mx-chips">${chips.join('')}</div>
-          <p class="mx-desc">เอาชีวิตรอดให้ครบ ${C.turns} เทิร์นและทำดาเมจรวมให้ได้มากที่สุด — คะแนน = ดาเมจที่ทำใส่บอส</p>
+          <p class="mx-desc">เอาชีวิตรอดให้ครบ ${C.turns} เทิร์นและทำดาเมจรวมให้ได้มากที่สุด — คะแนน = ดาเมจที่ทำใส่บอส · <b>คะแนนจากทุกครั้งที่เล่นในรอบ 12 ชม. ทบสะสมกันต่อเนื่อง</b></p>
           <p class="mx-desc" style="color:#f0cf72">${esc(C.blurb)}</p></div></div>
       ${presetBarHTML('raid')}
       <div class="mx-battle-wrap"><button class="mx-battle ${v.ok ? '' : 'locked'}" data-act="raidStart"><span>⚔</span> เข้าสู่การล่า ${esc(C.name)}</button>
         <div class="mx-deckline ${v.ok ? 'ok' : 'warn'}">${v.ok ? `✔ เด็คพร้อม (${S.deck.length}/${CONFIG.deck.size})` : `⚠ ต้องจัดเด็คให้ครบ ${CONFIG.deck.size} ใบและถูกกฎก่อน`}<button class="mx-link" data-act="nav" data-p="deck">จัดเด็ค ›</button></div></div>
     </section>
-    <section class="mx-panel"><h3>🏅 คะแนนสูงสุดของคุณ — ${esc(C.name)}</h3>
-      <div class="mx-hs"><b>${fmt(r.best)}</b><small>Personal High Score${r.best ? ` · รอดถึงเทิร์น ${r.bestTurns}/${C.turns}` : ''} · เล่นแล้ว ${r.runs} รอบ${r.last ? ` · รอบล่าสุด ${fmt(r.last)}` : ''}</small></div>
-      <h3 style="margin-top:12px">🎁 รางวัลตามระดับคะแนน</h3>${raidTiersHTML(C)}
+    <section class="mx-panel"><h3>📚 คะแนนสะสมรอบนี้ — ${esc(C.name)}${isFeat ? ' <span class="mx-star">⭐ บอสเด่นประจำรอบ</span>' : ''}</h3>
+      <div class="mx-hs"><b>${fmt(Math.round(cy.score))}</b><small>เล่นแล้ว ${cy.runs} ครั้งในรอบนี้ · คะแนนทุกครั้งทบกันต่อเนื่อง${isFeat ? ' · รางวัลตามระดับ ×' + CONFIG.cycle.raidFeaturedMul : ''}</small></div>
+      ${cdHTML('คะแนนสะสม/รางวัล/บอสเด่นรีเซ็ตใน')}
+    </section>
+    <section class="mx-panel"><h3>🏅 สถิติสะสมสูงสุดของคุณ — ${esc(C.name)}</h3>
+      <div class="mx-hs"><b>${fmt(r.best)}</b><small>${r.single ? 'ตาเดียวสูงสุด ' + fmt(r.single) + ' · ' : ''}Personal High Score (คะแนนสะสมรอบสูงสุด)${r.best ? ` · รอดถึงเทิร์น ${r.bestTurns}/${C.turns}` : ''} · เล่นแล้ว ${r.runs} รอบ${r.last ? ` · รอบล่าสุด ${fmt(r.last)}` : ''}</small></div>
+      <h3 style="margin-top:12px">🎁 รางวัลตามระดับคะแนนสะสม <small>(รับได้ใหม่ทุก 12 ชม.)</small></h3>${raidTiersHTML(C)}
     </section>
     <section class="mx-panel"><h3>📜 กติกาการล่า ${esc(C.name)}</h3>
       <div class="mx-rphases">${phases}</div>
@@ -2048,13 +2153,17 @@ async function raidFinish(res, g) {                         // สรุปผ�
   const c = RAID, fat = c.kind === 'fatalis', r = rsOf(c);
   { const tot = raidScore(g), sum = R.phaseDmg[0] + R.phaseDmg[1] + R.phaseDmg[2]; if (tot > sum) R.phaseDmg[raidPhase(g.p[0].tn)] += tot - sum; R.total = tot; }
   const sc = Math.round(R.total), reached = R.completed ? c.turns : Math.min(c.turns, g.p[0].tn);
-  const rec = sc > (r.best || 0);
+  const cy = raidCyc(c), fm = raidFeaturedId() === c.id ? (CONFIG.cycle.raidFeaturedMul || 1) : 1;
+  cy.runs++; cy.score = CONFIG.cycle.raidStack === false ? Math.max(cy.score, sc) : cy.score + sc;   // คะแนนทุกตาในรอบ 12 ชม. ทบกันต่อเนื่อง
+  const total = Math.round(cy.score), rec = total > (r.best || 0);
+  r.single = Math.max(r.single || 0, sc);
   r.runs++; r.last = sc;
   if (R.completed) S.ach.st[c.surviveKey]++;
   if (fat && R.headBroken) S.ach.st.fatHeadBreaks++;
-  if (rec) { r.best = sc; r.bestTurns = reached; }
-  const newTiers = c.tiers.filter(t => sc >= t.score && !r.claimed[t.id]);
-  newTiers.forEach(t => { r.claimed[t.id] = true; S.gems += t.gems || 0; S.tickets += t.tickets || 0; S.gold += t.gold || 0; });
+  if (rec) { r.best = total; r.bestTurns = reached; }     // best = คะแนนสะสมรอบสูงสุด (ใช้กับความสำเร็จ/อันดับ)
+  const newTiers = c.tiers.filter(t => total >= t.score && !cy.claimed[t.id]).map(t => Object.assign({}, t, { gems: Math.round((t.gems || 0) * fm), tickets: Math.round((t.tickets || 0) * fm), gold: Math.round((t.gold || 0) * fm) }));
+  newTiers.forEach(t => { cy.claimed[t.id] = true; S.gems += t.gems || 0; S.tickets += t.tickets || 0; S.gold += t.gold || 0; });
+  const nx = c.tiers.find(x => total < x.score);
   const runGold = Math.min(c.goldCap, Math.round(sc * c.goldPerDmg)); S.gold += runGold;
   save(); try { renderTop(); } catch (e) {}
   clearReward();
@@ -2065,11 +2174,12 @@ async function raidFinish(res, g) {                         // สรุปผ�
   const phTxt = c.phases.map((p, i) => p.icon + ' ' + fmt(R.phaseDmg[i])).join(' · ');
   const extra = fat ? `Head Break ${R.headBroken ? 'สำเร็จ (เทิร์น ' + R.headAt + ')' : 'ไม่ทัน'} · ติดเพลิงเผา ${R.burns} ครั้ง` : `เบรกสำเร็จ ${R.topples} ครั้ง · Dragonblight ${R.blights} ครั้ง`;
   el.innerHTML = `<small>${c.icon} ${esc(c.name)} · ${R.completed ? '🏁 รอดครบ ' + c.turns + ' เทิร์น' : '💀 พ่ายแพ้/ยอมแพ้ที่เทิร์น ' + reached + '/' + c.turns}</small><br>
-    <b style="font-size:26px">💥 ${fmt(sc)}</b><br>${rec ? '<b style="color:#ff5a4d">🆕 สถิติใหม่!</b><br>' : `<small style="opacity:.75">สูงสุดของคุณ ${fmt(r.best)}</small><br>`}
+    <b style="font-size:26px">💥 ${fmt(sc)}</b><br>
+    <small style="color:#8fe08f">📚 คะแนนสะสมรอบนี้ <b>${fmt(total)}</b> (+${fmt(sc)}) · เล่นแล้ว ${cy.runs} ครั้งในรอบ${nx ? ' · เป้าหมายถัดไป ' + fmt(nx.score) + ' (อีก ' + fmt(nx.score - total) + ')' : ' · 🏆 ครบทุกระดับรางวัลของรอบนี้แล้ว'}${fm > 1 ? ' · ⭐ บอสเด่นประจำรอบ รางวัล ×' + fm : ''}</small><br>${rec ? '<b style="color:#ff5a4d">🆕 สถิติใหม่!</b><br>' : `<small style="opacity:.75">สูงสุดของคุณ ${fmt(r.best)}</small><br>`}
     <small>${phTxt} &nbsp; | ${extra}</small><br>
     <b>🪙 +${runGold}${tg.gems ? ' &nbsp; 💎 +' + tg.gems : ''}${tg.tickets ? ' &nbsp; 🎫 +' + tg.tickets : ''}</b><br>
     ${newTiers.length ? `<small style="color:#8fe08f">🎁 ผ่านเกณฑ์รางวัล ${newTiers.map(x => fmt(x.score) + '+').join(', ')}</small><br>` : ''}
-    <small id="mx-rsub" style="opacity:.8">กำลังอัปเดตอันดับ…</small><br>
+    ${cdHTML('คะแนนสะสม/รางวัลรีเซ็ตใน')}<small id="mx-rsub" style="opacity:.8">กำลังอัปเดตอันดับ…</small><br>
     <button id="mx-r-page" style="margin-top:6px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf">🐉 หน้าเรดบอส</button>`;
   t.insertAdjacentElement('afterend', el);
   const pb = document.getElementById('mx-r-page');
@@ -2101,13 +2211,13 @@ function bannerKeys(b) {
     return RARITY.indexOf(tierOf(c)) <= maxI;                  // ธาตุอื่นที่มีตู้ → ถึง Epic ลงไปเท่านั้น
   });
 }
-const featOf = (b, P) => (b === 'all' || b === 'newbie') ? [] : CONFIG.gacha.featured.filter(k => CARDS[k] && bannerKeys(b).indexOf(k) >= 0);
+const featOf = b => b === 'newbie' ? [] : gachaFeatured().filter(k => bannerKeys(b).indexOf(k) >= 0);   // ใบหน้าตู้ประจำรอบ (ตู้ผู้เล่นใหม่ไม่มี)
 function poolOf(b) { const ks = bannerKeys(b), o = {}; RARITY.forEach(r => { o[r] = ks.filter(k => tierOf(CARDS[k]) === r); }); return o; }
 const bannerName = b => b === 'newbie' ? '🌱 ตู้ผู้เล่นใหม่' : b === 'all' ? 'ตู้ปกติ' : `ตู้ ${EL_ICON[b] || ''} ${EL_NAME[b] || b}`;
-function rollTier(P) {
-  const R = CONFIG.gacha.rates, av = RARITY.filter(r => P[r].length), sum = av.reduce((a, r) => a + (R[r] || 0), 0);
+function rollTier(P, bonus) {                                   // bonus = น้ำหนักเพิ่มชั่วคราวต่อระดับ (soft pity ของ Disaster)
+  const R = CONFIG.gacha.rates, w = r => (R[r] || 0) + ((bonus && bonus[r]) || 0), av = RARITY.filter(r => P[r].length), sum = av.reduce((a, r) => a + w(r), 0);
   let x = Math.random() * sum, acc = 0;
-  for (const r of av) { acc += R[r] || 0; if (x < acc) return r; }
+  for (const r of av) { acc += w(r); if (x < acc) return r; }
   return av[0] || 'common';
 }
 function pullOne(forceMin, banner) {
@@ -2115,12 +2225,17 @@ function pullOne(forceMin, banner) {
   const nb = banner === 'newbie' && S.newbie && !S.newbie.done;        // ตู้ผู้เล่นใหม่: นับการันตีแยก
   /* ตู้ผู้เล่นใหม่: สุ่มปกติไม่มี Apex/Disaster เลย — Apex ออกเฉพาะตอนการันตีครั้งที่ N · ตู้อื่น: การันตี Disaster อย่างเดียว */
   const PR = nb ? Object.assign({}, P, { apex: [], disaster: [] }) : P;
-  let tier = rollTier(PR);
+  const soft = (!nb && G.pity.softStart && P.disaster.length && S.pity >= G.pity.softStart) ? (S.pity - G.pity.softStart + 1) * G.pity.softStep : 0;   // Disaster soft pity
+  let tier = rollTier(PR, soft ? { disaster: soft } : null);
   const hi = (nb ? ['apex'] : ['disaster']).filter(r => P[r].length);
   const pc = nb ? S.newbie.pity : S.pity, atP = nb ? CONFIG.newbie.pity : G.pity.at;
   if (hi.length && pc + 1 >= atP) {
     const w = hi.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s;
     tier = hi[0]; for (let i = 0; i < hi.length; i++) { if (x < w[i]) { tier = hi[i]; break; } x -= w[i]; }
+  }
+  if (!nb && G.apexPity && (S.apexPity || 0) + 1 >= G.apexPity.at && tier !== 'apex' && tier !== 'disaster') {   // ครบ N ครั้งไม่ได้ Apex ขึ้นไป → การันตี Apex ขึ้นไป
+    const up = ['apex', 'disaster'].filter(r => P[r].length);
+    if (up.length) { const w = up.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s; tier = up[0]; for (let i = 0; i < up.length; i++) { if (x < w[i]) { tier = up[i]; break; } x -= w[i]; } }
   }
   if (forceMin && RARITY.indexOf(tier) < RARITY.indexOf(forceMin)) tier = forceMin;
   if (!P[tier].length) {                       // ระดับนี้ไม่มีการ์ดในตู้นี้ → หาระดับที่ใกล้ที่สุด (ถ้าบังคับขั้นต่ำให้หาขึ้นก่อน)
@@ -2130,11 +2245,11 @@ function pullOne(forceMin, banner) {
     tier = (forceMin ? up.concat(dn) : dn.concat(up)).find(r => P[r].length) || 'common';
   }
   let key = pick(P[tier]);
-  const feat = featOf(banner || 'all').filter(k => P[tier].indexOf(k) >= 0);   // ตู้ปกติไม่มีไฮไลต์
-  if (feat.length && Math.random() < G.featuredBoost) key = pick(feat);
+  const feat = featOf(banner || 'all').filter(k => P[tier].indexOf(k) >= 0);   // ใบหน้าตู้ประจำรอบที่อยู่ในระดับที่ออก
+  if (feat.length && Math.random() < ((G.featuredBoost && G.featuredBoost[tier]) || 0)) key = pick(feat);
   const np = (nb ? (tier === 'apex' || tier === 'disaster') : tier === 'disaster') ? 0 : pc + 1;   // ตู้ปกติ: รีเซ็ตเฉพาะเมื่อได้ Disaster (Apex ไม่รีเซ็ต)
   S.pulls++;
-  if (nb) { S.newbie.pity = np; if (np === 0) S.newbie.done = true; } else S.pity = np;
+  if (nb) { S.newbie.pity = np; if (np === 0) S.newbie.done = true; } else { S.pity = np; S.apexPity = (tier === 'apex' || tier === 'disaster') ? 0 : (S.apexPity || 0) + 1; }
   const had = S.owned[key] || 0, over = had >= copyLimit(key);
   let gold = 0;
   if (over) { gold = G.dupeGold[tier] || 10; S.gold += gold; } else { S.owned[key] = had + 1; if (!had) markNew(key); }
@@ -2148,12 +2263,12 @@ function doPull(n) {
   const res = [];
   if (UI.gacha.banner === 'newbie' && !(S.newbie && !S.newbie.done)) UI.gacha.banner = 'all';
   const bn = UI.gacha.banner; let snap = null;
-  for (let i = 0; i < n; i++) { snap = { p: S.pity, n: S.newbie ? Object.assign({}, S.newbie) : null }; res.push(pullOne(null, bn)); }
+  for (let i = 0; i < n; i++) { snap = { p: S.pity, a: S.apexPity, n: S.newbie ? Object.assign({}, S.newbie) : null }; res.push(pullOne(null, bn)); }
   if (n === 10 && RARITY.indexOf(CONFIG.gacha.tenGuarantee) > 0 && !res.some(r => RARITY.indexOf(r.tier) >= RARITY.indexOf(CONFIG.gacha.tenGuarantee))) {
     // อัปเกรดใบสุดท้าย (คืนค่าที่ pullOne ใบสุดท้ายทำไว้ แล้วสุ่มใหม่แบบบังคับระดับต่ำสุด)
     const last = res.pop();
     if (last.gold) S.gold -= last.gold; else { S.owned[last.key]--; if (last.isNew && S.newCards) delete S.newCards[last.key]; }
-    S.pulls--; S.pity = snap.p; if (snap.n) S.newbie = snap.n;
+    S.pulls--; S.pity = snap.p; S.apexPity = snap.a; if (snap.n) S.newbie = snap.n;
     res.push(pullOne(CONFIG.gacha.tenGuarantee, bn));
   }
   if (!S.showcase || !S.owned[S.showcase]) S.showcase = bestOwnedUnit();
@@ -2266,24 +2381,25 @@ function gachaHTML() {
   const featIn = featOf(bn);
   const ownEl = k => elsOf(CARDS[k]).indexOf(bn) >= 0;
   const hiList = [].concat(P.disaster, P.apex, P.epic).filter(ownEl).sort((a, b) => CARDS[b].cost - CARDS[a].cost);
-  const show = isNb ? P.apex.slice(0, 3) : bn === 'all' ? G.bannerShow.filter(k => CARDS[k]) : (featIn.length ? featIn : hiList).slice(0, 3);
+  const show = isNb ? P.apex.slice(0, 3) : featIn.length ? featIn : bn === 'all' ? G.bannerShow.filter(k => CARDS[k]) : hiList.slice(0, 3);
   const c1 = G.cost.one, c10 = G.cost.ten, pity = isNb ? S.newbie.pity : S.pity, at = isNb ? CONFIG.newbie.pity : G.pity.at;
   const lbl = c => `🎫${c.ticket} หรือ 💎${fmt(c.gems)}`;
   const seg = (v, label) => `<button class="mx-seg ${bn === v ? 'on' : ''}" data-act="banner" data-v="${v}">${label}</button>`;
   const sub = isNb ? `ตู้สำหรับผู้เล่นใหม่ · ไม่มี Disaster · Apex การันตีที่ครั้งที่ ${at} เท่านั้น (ในช่องโชว์) · ตู้ปิดเมื่อได้ Apex` : bn === 'all'
-    ? `การ์ดครบทุกใบ ${total} ใบ · ไม่มีใบไหนเรทพิเศษ`
+    ? `การ์ดครบทุกใบ ${total} ใบ · ⭐ หน้าตู้ Apex ${featIn.filter(k => tierOf(CARDS[k]) === 'apex').length} + Disaster ${featIn.filter(k => tierOf(CARDS[k]) === 'disaster').length} ใบ เรทออกเพิ่ม (Apex ${Math.round((G.featuredBoost.apex || 0) * 100)}% / Disaster ${Math.round((G.featuredBoost.disaster || 0) * 100)}% ของระดับนั้นเป็นใบหน้าตู้)`
     : `ธาตุ${esc(EL_NAME[bn] || bn)} ออกทุกระดับ · ธาตุอื่นออกได้ถึง ${RAR_LABEL[G.lowTierMax]} · ${total} ใบในตู้`;
   return `<div class="mx-page-h"><h2>✨ สุ่มกาชา</h2><div class="mx-h-btns"><button class="mx-mini" data-act="rates">📊 ดูเรทการออก</button></div></div>
     ${(BANNER_ELS.length || nbOn) ? `<div class="mx-seggrp">${nbOn ? seg('newbie', '🌱 ตู้ผู้เล่นใหม่') : ''}${seg('all', '🎴 ตู้ปกติ')}${BANNER_ELS.map(e => seg(e, `${EL_ICON[e] || ''} ${EL_NAME[e] || e}`)).join('')}</div>` : ''}
     <section class="mx-banner">
       <div class="mx-banner-t">${bannerName(bn)}</div>
       <div class="mx-banner-s">${sub}</div>
-      ${show.length ? `<div class="mx-banner-cards">${show.map(k => tileHTML(k)).join('')}</div>` : ''}
+      ${featIn.length ? cdHTML('หน้าตู้เปลี่ยนชุดใน') : ''}
+      ${show.length ? `<div class="mx-banner-cards">${show.map(k => featIn.indexOf(k) >= 0 ? `<div class="mx-featwrap"><em class="mx-up">⭐ UP</em>${tileHTML(k)}</div>` : tileHTML(k)).join('')}</div>` : ''}
     </section>
     <section class="mx-panel">
       <div class="mx-pity"><span>ตัวนับการันตี</span><b>${pity}/${at}</b></div>
       <div class="mx-bar gold"><i style="width:${Math.min(100, pity / at * 100)}%"></i></div>
-      <small class="mx-dim-t">${isNb ? `ครั้งที่ ${at} การันตี Apex 1 ใบ (ก่อนหน้านี้ไม่ออก Apex/Disaster) · ตัวนับแยกจากตู้ปกติ` : `ครบ ${at} ครั้งโดยไม่ได้ Disaster ครั้งถัดไปการันตี Disaster (ถ้าตู้นี้มี) · ได้ Apex ไม่รีเซ็ตตัวนับ`} · สุ่ม 10 ครั้งการันตี ${RAR_LABEL[G.tenGuarantee]} ขึ้นไป 1 ใบ</small>
+      <small class="mx-dim-t">${isNb ? `ครั้งที่ ${at} การันตี Apex 1 ใบ (ก่อนหน้านี้ไม่ออก Apex/Disaster) · ตัวนับแยกจากตู้ปกติ` : `ครบ ${at} ครั้งโดยไม่ได้ Disaster การันตี Disaster (เรทค่อย ๆ เพิ่มตั้งแต่ครั้งที่ ${G.pity.softStart}) · ครบ ${G.apexPity.at} ครั้งไม่ได้ Apex ขึ้นไป การันตี Apex ขึ้นไป (ตอนนี้ ${S.apexPity || 0}/${G.apexPity.at}) · ได้ Apex ไม่รีเซ็ตตัวนับ Disaster`} · สุ่ม 10 ครั้งการันตี ${RAR_LABEL[G.tenGuarantee]} ขึ้นไป 1 ใบ</small>
       <div class="mx-pullrow">
         <button class="mx-pull" data-act="pull" data-n="1"><b>สุ่ม ×1</b><small>${lbl(c1)}</small></button>
         <button class="mx-pull big" data-act="pull" data-n="10"><b>สุ่ม ×10</b><small>${lbl(c10)}</small></button>
@@ -2380,14 +2496,15 @@ function ratesHTML() {
   const G = CONFIG.gacha, bn = UI.gacha.banner, P0 = poolOf(bn), isNb = bn === 'newbie', P = isNb ? Object.assign({}, P0, { apex: [], disaster: [] }) : P0;
   const sum = RARITY.filter(r => P[r].length).reduce((a, r) => a + (G.rates[r] || 0), 0) || 1;
   const pct = r => { if (isNb && r === 'apex') return `ครั้งที่ ${CONFIG.newbie.pity} เท่านั้น`; if (!P[r].length) return '—'; const v = (G.rates[r] || 0) / sum * 100; return (Math.round(v * 10) / 10) + '%'; };
-  const feat = featOf(bn);
+  const feat = featOf(bn), fb = G.featuredBoost || {};
+  const featTxt = feat.length ? `<li>⭐ ใบหน้าตู้ (หมุนชุดใหม่ทุก ${CONFIG.cycle.hours} ชม.): ${feat.map(k => { const t = tierOf(CARDS[k]), n = feat.filter(x => tierOf(CARDS[x]) === t).length, p = (G.rates[t] || 0) / sum * 100 * (fb[t] || 0) / n; return esc(CARDS[k].n) + ' (' + RAR_LABEL[t] + ' ≈' + (Math.round(p * 100) / 100) + '% ต่อครั้ง)'; }).join(', ')}</li><li>เมื่อสุ่มได้ระดับ Apex มี ${Math.round((fb.apex || 0) * 100)}% ที่เป็นใบหน้าตู้ · ระดับ Disaster ${Math.round((fb.disaster || 0) * 100)}% (ส่วนที่เหลือสุ่มจากการ์ดระดับเดียวกันทั้งหมด)</li>` : '';
   return `<div class="mx-mh"><h3>📊 เรทการออก · ${bannerName(bn)}</h3><button class="mx-x" data-act="close">✕</button></div>
     <table class="mx-tbl"><tr><th>ระดับ</th><th>โอกาส</th><th>จำนวนใบ</th></tr>
     ${RARITY.map(r => `<tr><td><span style="color:${RAR_COLOR[r]}">●</span> ${RAR_LABEL[r]}</td><td>${pct(r)}</td><td>${P0[r].length}</td></tr>`).join('')}</table>
     <ul class="mx-ul">${(bn === 'all' || bn === 'newbie') ? '<li>ตู้นี้มีการ์ดทุกใบ</li><li>ไอเทมนับเป็นระดับ Common · สถานที่นับเป็นระดับ Rare</li>' : `<li>ตู้นี้: มอนสเตอร์ธาตุ${esc(EL_NAME[bn] || bn)} ออกทุกระดับ · ยูนิตธาตุอื่น ไอเทม และสถานที่ ออกได้ถึงระดับ ${RAR_LABEL[G.lowTierMax]} ลงไป · ไม่มียูนิตหลายธาตุ (หาได้จากตู้ปกติเท่านั้น)</li><li>ธาตุที่ไม่มีตู้ของตัวเอง (ไร้ธาตุ พิษ อัมพาต หลับ เลือดไหล ระเบิด) รวมอยู่ในทุกตู้ธาตุ</li>`}
-      <li>${bn === 'newbie' ? `การันตี: ครั้งที่ ${CONFIG.newbie.pity} ได้ Apex 1 ใบ · ไม่มี Disaster ในตู้นี้ · ตู้ปิดเมื่อได้ Apex` : `การันตี: ครบ ${G.pity.at} ครั้งโดยไม่ได้ Disaster ครั้งถัดไปได้ Disaster แน่นอน (ถ้าตู้นี้มี) · ได้ Apex ไม่รีเซ็ตตัวนับ`}</li>
+      <li>${bn === 'newbie' ? `การันตี: ครั้งที่ ${CONFIG.newbie.pity} ได้ Apex 1 ใบ · ไม่มี Disaster ในตู้นี้ · ตู้ปิดเมื่อได้ Apex` : `การันตี: ครบ ${G.pity.at} ครั้งโดยไม่ได้ Disaster ครั้งถัดไปได้ Disaster แน่นอน (เรท Disaster เพิ่มขึ้นเรื่อย ๆ ตั้งแต่ครั้งที่ ${G.pity.softStart}) · ครบ ${G.apexPity.at} ครั้งโดยไม่ได้ Apex/Disaster ครั้งถัดไปได้ Apex ขึ้นไปแน่นอน · ได้ Apex ไม่รีเซ็ตตัวนับ Disaster`}</li>
       <li>สุ่ม 10 ครั้ง ได้ ${RAR_LABEL[G.tenGuarantee]} ขึ้นไปอย่างน้อย 1 ใบ</li>
-      ${feat.length ? `<li>ใบไฮไลต์ (${feat.map(k => esc(CARDS[k].n)).join(', ')}) มีโอกาสออกเพิ่ม ${Math.round(G.featuredBoost * 100)}% เมื่อออกระดับเดียวกัน</li>` : ''}
+      ${featTxt}
       <li>ได้ซ้ำเกินโควตา: ${RARITY.map(r => `${RAR_LABEL[r]} +${G.dupeGold[r]}🪙`).join(' · ')}</li></ul>
     <div class="mx-row"><button class="mx-btn" data-act="close">ปิด</button></div>`;
 }
@@ -2484,14 +2601,15 @@ function settingsHTML() {
 /* =====================================================================
    8. SHELL: ROOT / TOPBAR / NAV / MODAL / ROUTER / EVENTS
    ===================================================================== */
-/* ---- SHOP: ร้านค้าแลกการ์ดยูนิตด้วยเหรียญ (Epic ขึ้นไป · สุ่มใหม่ทุกวัน) ---- */
+/* ---- SHOP: ร้านค้าแลกการ์ดยูนิตด้วยเหรียญ (Epic ขึ้นไป · สุ่มใหม่ทุก 12 ชั่วโมง) ---- */
 function seededRng(str) {
   let h = 1779033703 ^ str.length;
   for (let i = 0; i < str.length; i++) { h = Math.imul(h ^ str.charCodeAt(i), 3432918353); h = h << 13 | h >>> 19; }
   return function () { h = Math.imul(h ^ h >>> 16, 2246822507); h = Math.imul(h ^ h >>> 13, 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
 }
 function ensureShop() {
-  const day = localDayKey();
+  ensureCycle();
+  const day = cycleInfo().key;                              // รหัสรอบ 12 ชม. (เปลี่ยน = สินค้าชุดใหม่ + ปลดล็อกช่องที่ซื้อไปแล้ว)
   if (S.shop && S.shop.date === day && Array.isArray(S.shop.items) && S.shop.items.length) return;
   const C = CONFIG.shop, rng = seededRng('mhshop:' + day);   // วันเดียวกัน = สินค้าชุดเดียวกัน (รีโหลดไม่เปลี่ยน)
   const pool = { epic: [], apex: [], disaster: [] };
@@ -2523,9 +2641,10 @@ function shopHTML() {
   const items = S.shop.items, hasDis = items.some(it => CARDS[it.k].r === 'disaster');
   return `<div class="mx-page-h"><h2>🛒 ร้านค้า</h2></div>
     <section class="mx-panel"><h3>🪙 ใช้เหรียญทองแลกการ์ดยูนิต</h3>
-      <small>มีเฉพาะยูนิตระดับ Epic ขึ้นไป · สินค้าเปลี่ยนใหม่ทุกวัน 00:00 · ซื้อได้ช่องละ 1 ใบ และไม่เกินโควตาของการ์ดใบนั้น</small>
+      <small>มีเฉพาะยูนิตระดับ Epic ขึ้นไป · สินค้าเปลี่ยนใหม่ทุก 12 ชั่วโมง (00:00 / 12:00) · ซื้อได้ช่องละ 1 ใบ และไม่เกินโควตาของการ์ดใบนั้น</small>
+      ${cdHTML('สินค้า/ช่องซื้อรีเซ็ตใน')}
       <div class="mx-shop-price">${['epic', 'apex', 'disaster'].map(r => chipHTML(`${RAR_LABEL[r]} 🪙${fmt(CONFIG.shop.prices[r])}`, RAR_COLOR[r])).join('')}</div>
-      ${hasDis ? '<div class="mx-shop-hot">⭐ วันนี้มีการ์ดระดับสูงสุด (Disaster) วางขาย!</div>' : ''}</section>
+      ${hasDis ? '<div class="mx-shop-hot">⭐ รอบนี้มีการ์ดระดับสูงสุด (Disaster) วางขาย!</div>' : ''}</section>
     <div class="mx-grid mx-shop-grid">${items.map((it, i) => `<div class="mx-shopitem t-${CARDS[it.k].r} ${it.sold ? 'sold' : ''}">
       <div class="mx-tile" data-act="shopview" data-i="${i}">${cardHTML(it.k)}${it.sold ? '<i class="mx-new" style="background:#2c5a3a">ซื้อแล้ว</i>' : ''}</div>
       ${chipHTML(RAR_LABEL[CARDS[it.k].r], RAR_COLOR[CARDS[it.k].r])}${shopBtnHTML(i, it)}</div>`).join('')}</div>`;
@@ -3611,6 +3730,15 @@ body.mx-shake{animation:rvshake .11s linear infinite}
 .mx-shopitem.sold{opacity:.55}
 .mx-shop-price{margin-top:6px}
 .mx-shop-hot{margin-top:8px;padding:6px 8px;border-radius:6px;border:1px solid #d0452f;background:#d0452f22;color:#f3b4a6;font-weight:700;font-size:12.5px}
+/* 12-hour cycle */
+.mx-cycle{display:flex;align-items:center;gap:8px;margin:8px 0 0;padding:6px 10px;border-radius:8px;border:1px solid #4f8fd0aa;background:linear-gradient(90deg,#10283a,#0e1c2a);color:#bfe3ff;font-size:12.5px;font-weight:700}
+.mx-cycle b{margin-left:auto;font-variant-numeric:tabular-nums;color:#ffe08a;font-size:15px;letter-spacing:.5px}
+.mx-banner .mx-cycle{justify-content:center;max-width:340px;margin:8px auto 4px}
+.mx-star{color:#ffd36a;font-style:normal;font-weight:800;font-size:11px}
+.mx-featwrap{position:relative;width:30%;max-width:110px}
+.mx-banner-cards .mx-featwrap .mx-tile{width:100%;max-width:none}
+.mx-featwrap .mx-tile{filter:drop-shadow(0 0 8px #ffb02ecc)}
+.mx-up{position:absolute;top:-7px;left:-4px;z-index:3;padding:1px 6px;border-radius:6px;background:linear-gradient(#ff7a1a,#d0452f);color:#fff;font-style:normal;font-size:10px;font-weight:900;box-shadow:0 0 6px #ff7a1a99}
 /* daily missions */
 .mx-daily-tile{grid-column:1/-1;border-color:#c9a24b!important;background:linear-gradient(110deg,#3a2b12,#171d11)!important}
 .mx-daily-item{padding:9px 0;border-bottom:1px solid #7a622644}.mx-daily-item:last-child{border-bottom:0}
@@ -3954,7 +4082,7 @@ function showReward(res, g) {
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
   load(); build(); endlessInit(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); gfInit(); sbxInit(); buildGate();
-  root.classList.add('on'); renderTop(); renderView();
+  root.classList.add('on'); renderTop(); renderView(); cycleInit();
   initFirebaseAuth();
   window.MHUI = API;
 }
