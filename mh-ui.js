@@ -745,71 +745,19 @@ function questSetup(g, st) {
   const E = g.p[1];
   E.hp = st.hp;
 
-  /* ด่าน 5★: ตั้งสนามและ Fatalis โดยตรง ไม่จำลองการใช้การ์ดผ่าน playCard
-     เพราะบอสถูกกำหนดให้เริ่มบนสนามอยู่แล้ว การยืม Cost=99/สลับเทิร์นระหว่าง
-     startGame ทำให้ระบบคิวเอฟเฟกต์และสถานะเทิร์นซ้อนกับ Fatalis ได้ */
-  if (st.id === 5 && st.boss === 'fat') {
-    try {
-      const oldCur = g.cur;
-      if (typeof window.setField === 'function') window.setField(st.field);
-      else g.fld = st.field;
+  /* ทุกด่าน (รวม 5★) ใช้เส้นทางเดียวกัน: ลงสนาม+บอสผ่าน playCard จริงของเกม เพื่อให้สถานะ/พาสซีฟ/คอมโบ/ตัวจับเทิร์นครบ */
+  const put = (key, slot) => {
+    E.hand.push(key);
+    const idx = E.hand.length - 1, cur = g.cur, cost = E.cost; let ok = false;
+    try { g.cur = 1; E.cost = 99; ok = !!window.playCard(1, idx, slot); }
+    catch (e) { console.warn('[MHUI] quest place failed', key, e); }
+    finally { g.cur = cur; E.cost = cost; }
+    if (!ok) { const i = E.hand.lastIndexOf(key); if (i >= 0) E.hand.splice(i, 1); }
+    return ok;
+  };
+  put(st.field);
+  if (put(st.boss, 2)) { const u = E.b[2]; if (u) { u.atk = Math.round(u.atk * st.bossAtk); u.mh = u.hp = Math.round(u.mh * st.bossHp); } }
 
-      const u = typeof window.mkUnit === 'function' ? window.mkUnit(st.boss, 1) : null;
-      if (u) {
-        E.b[2] = u;
-        g.ls = 2;
-        if (typeof window.applyField === 'function') window.applyField(u);
-        if (typeof window.fieldShieldOne === 'function') window.fieldShieldOne(u);
-        if (typeof window.onPlayCombos === 'function') window.onPlayCombos(1, u);
-        if (typeof window.anjEnter === 'function') window.anjEnter(u);
-        if (typeof window.onEnter === 'function') window.onEnter(u);
-        u.atk = Math.round(u.atk * st.bossAtk);
-        u.mh = u.hp = Math.round(u.mh * st.bossHp);
-
-        /* คงภาพเปิดฉากเดิม: แสดงเอฟเฟกต์สนามและบอส โดยไม่แตะ Cost/มือ/เทิร์น */
-        if (Array.isArray(window.fxq)) {
-          window.fxq.push({ t: 'fld', key: st.field });
-          const eb = document.getElementById('eb');
-          const r = eb && eb.getBoundingClientRect();
-          if (r && r.width && r.height) window.fxq.push({
-            t: 'p', key: st.boss, k: 'm', o: 1, s: 2,
-            rect: { left: r.left + r.width / 2 - 38, top: r.top, width: 76, height: 128 }
-          });
-        }
-      } else {
-        throw new Error('mkUnit ไม่พร้อมใช้งาน');
-      }
-      g.cur = oldCur;
-    } catch (e) {
-      console.warn('[MHUI] final quest setup fallback', e);
-      /* หาก engine รุ่นนี้ไม่มี helper บางตัว ให้ใช้เส้นทางเดิมเป็น fallback */
-      const put = (key, slot) => {
-        E.hand.push(key);
-        const idx = E.hand.length - 1, cur = g.cur, cost = E.cost;
-        let ok = false;
-        try { g.cur = 1; E.cost = 99; ok = !!window.playCard(1, idx, slot); }
-        catch (err) { console.warn('[MHUI] quest place failed', key, err); }
-        finally { g.cur = cur; E.cost = cost; }
-        if (!ok) { const i = E.hand.lastIndexOf(key); if (i >= 0) E.hand.splice(i, 1); }
-        return ok;
-      };
-      if (!E.b[2] && put(st.boss, 2)) {
-        const u = E.b[2]; if (u) { u.atk = Math.round(u.atk * st.bossAtk); u.mh = u.hp = Math.round(u.mh * st.bossHp); }
-      }
-    }
-  } else {
-    const put = (key, slot) => {
-      E.hand.push(key);
-      const idx = E.hand.length - 1, cur = g.cur, cost = E.cost; let ok = false;
-      try { g.cur = 1; E.cost = 99; ok = !!window.playCard(1, idx, slot); }
-      catch (e) { console.warn('[MHUI] quest place failed', key, e); }
-      finally { g.cur = cur; E.cost = cost; }
-      if (!ok) { const i = E.hand.lastIndexOf(key); if (i >= 0) E.hand.splice(i, 1); }
-      return ok;
-    };
-    put(st.field);
-    if (put(st.boss, 2)) { const u = E.b[2]; if (u) { u.atk = Math.round(u.atk * st.bossAtk); u.mh = u.hp = Math.round(u.mh * st.bossHp); } }
-  }
   try { if (typeof window.log === 'function') window.log(`🗺 ${st.stars}★ ${st.name} — บอส ${CARDS[st.boss].n}`); } catch (e) {}
   questBanner(st);
 }
