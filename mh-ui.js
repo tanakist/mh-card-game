@@ -69,9 +69,9 @@ const CONFIG = {
   gacha: {
     // เรทออกต่อ 1 ครั้ง (รวม 100) — ไอเทมนับเป็น Common, สถานที่นับเป็น Rare
     // สมดุลใหม่: Apex+Disaster รวม 8% (เดิม 6%) · Epic 14% · ของพื้นฐานลดลงเล็กน้อย
-    rates: { common: 48, rare: 30, epic: 14, apex: 6.5, disaster: 1.5 },
+    rates: { common: 51.9, rare: 30, epic: 13, apex: 5, disaster: 0.1 },   // Disaster (สูงสุด) 0.1% · Apex 5%
     ultra: { rate: 0, tribes: ['ED', 'Lev'], els: ['d', 's'] },   // ปิดเรทแยกกลุ่มพิเศษ: การ์ด Disaster ทุกใบใช้เรทพื้นฐานเท่ากัน ยกเว้นใบหน้าตู้ที่เพิ่มเรท
-    pity: { at: 220, softStart: 120, softStep: 0.8 },   // Disaster: ตั้งแต่ครั้งที่ softStart เรทเพิ่มครั้งละ softStep% (น้ำหนัก) · ครบ 'at' ครั้ง = การันตี
+    pity: { at: 1000, softStart: 900, softStep: 0.8 },   // ปรับให้เข้ากับเรท Disaster 0.1%: soft pity เริ่มครั้งที่ 900 · การันตีครั้งที่ 1000   // Disaster: ตั้งแต่ครั้งที่ softStart เรทเพิ่มครั้งละ softStep% (น้ำหนัก) · ครบ 'at' ครั้ง = การันตี
     apexPity: { at: 30 },          // ครบ N ครั้งโดยไม่ได้ Apex/Disaster = ครั้งถัดไปการันตี Apex ขึ้นไป (ตัวนับแยกจากตัวนับ Disaster)
     tenGuarantee: 'epic',         // สุ่ม 10 ครั้งการันตีอย่างน้อยระดับนี้ 1 ใบ
     cost: { one: { ticket: 1, gems: 160 }, ten: { ticket: 10, gems: 1500 } },  // ใช้ตั๋วก่อน ไม่พอใช้เพชร
