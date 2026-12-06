@@ -1119,11 +1119,11 @@ function drawCard(){
 }
 function sleep(ms){return new Promise(function(r){setTimeout(r,ms)})}
 async function aiTurnBasic(){
- busy=true;beginTurn(1);render();await sleep(600);while(TGX_LOCK>0&&!G.over)await sleep(100);
+ busy=true;beginTurn(1);render();await sleep(600);await aiWaitSafe();
  for(var k=0;k<8&&!G.over;k++){
   var P=G.p[1],best=-1,bc=-1;
   P.hand.forEach(function(key,i){var c=CARDS[key];if(effCost(1,key)<=P.cost&&c.cost>bc&&(c.k!='m'||P.b.indexOf(null)>=0)&&aiOk(key)){bc=c.cost;best=i}});
-  if(best<0||!playCard(1,best,null))break;render();await sleep(500);while(TGX_LOCK>0&&!G.over)await sleep(100);
+  if(best<0||!playCard(1,best,null))break;render();await sleep(500);await aiWaitSafe();
  }
  var us=units(1);
  for(var j=0;j<us.length&&!G.over;j++){
@@ -1131,9 +1131,9 @@ async function aiTurnBasic(){
   var en=units(0).filter(function(x){return !(x.key==='val'&&x.__valFlying)});
   if(pcost(u)>0&&G.ap>=pcost(u)&&(direct(u)||R(2)==0)){attackPlayer(u)}
   else if(en.length){en.sort(function(a,b){return a.hp-b.hp});attackUnit(u,en[0])}
-  render();await sleep(500);while(TGX_LOCK>0&&!G.over)await sleep(100);
+  render();await sleep(500);await aiWaitSafe();
  }
- while(!G.over&&(G.eng||0)>0)await sleep(100);
+ await aiWaitSafe();
  if(!G.over){endStun(1);beginTurn(0);busy=false;render()}
 }
 /* ===== บอทฉลาดขึ้น (ระดับ ปานกลาง/ยาก/โหมดเพื่อน) · ระดับง่ายใช้ aiTurnBasic เดิม ===== */
@@ -1143,7 +1143,21 @@ function aiPickSlot(){
  G.p[1].b.forEach(function(u,j){if(u)return;var e=eu[j],sc=e?50+stats(e).atk*.4:45;sc+=R(6);if(sc>bs){bs=sc;best=j}});
  return best<0?null:best;
 }
-async function aiWait(){while(TGX_LOCK>0&&!G.over)await sleep(100)}
+async function aiWait(){await aiWaitSafe()}
+/* ป้องกันบอทค้างเพราะเอฟเฟกต์ไม่ปลดล็อก TGX_LOCK / G.eng */
+async function aiWaitSafe(){
+ var g0=G, started=Date.now();
+ while(G===g0&&!g0.over&&((TGX_LOCK||0)>0||(g0.eng||0)>0)){
+  if(Date.now()-started>20000){
+   console.warn('[AI] animation lock timeout; releasing stale locks');
+   TGX_LOCK=0; g0.eng=0;
+   try{log('⚠️ เอฟเฟกต์ใช้เวลานานเกินไป ระบบปลดล็อกเพื่อให้บอทจบเทิร์นได้')}catch(e){}
+   try{render()}catch(e){}
+   break;
+  }
+  await sleep(100);
+ }
+}
 async function aiTurn(){
  var lv=G._mxLv||'normal';
  if(lv==='easy')return aiTurnBasic();
@@ -1180,7 +1194,7 @@ async function aiTurn(){
   if(hard&&!G.over&&G.ap>0&&Q.deck.length&&Q.hand.length<8&&rd<2){G.ap--;Q.hand.push(Q.deck.pop());log('ศัตรูจั่วการ์ด');render();await sleep(400);continue}
   if(!acted)break;
  }
- while(!G.over&&(G.eng||0)>0)await sleep(100);
+ await aiWaitSafe();
  if(!G.over){endStun(1);beginTurn(0);busy=false;render()}
 }
 function render(){
@@ -5545,4 +5559,46 @@ function rajangCheck(u){
   }
   return _costGuardPlayCard0.apply(this,arguments);
  };
+})();
+
+
+/* ===== FINAL HUNT QUEST SAFETY GUARDS ===== */
+(function(){
+ try{
+  /* ตรวจ Cost ที่ playCard ชั้นนอกสุด ก่อนสร้างเอฟเฟกต์/ย้ายการ์ดทุกชนิด */
+  var _finalPlayCard=playCard;
+  playCard=function(p,i,slot,tgt){
+   var g=G, P=g&&g.p&&g.p[p], key=P&&P.hand&&P.hand[i], c=key&&CARDS[key];
+   if(!g||!P||!c||g.cur!==p)return false;
+   var remaining=Number(P.cost), required=Number(effCost(p,key));
+   if(!Number.isFinite(remaining)||!Number.isFinite(required)||required<0||required>remaining){
+    if(p===0){try{log('Cost ไม่พอ — ไม่สามารถลงการ์ดนี้ได้')}catch(e){}}
+    return false;
+   }
+   return _finalPlayCard.apply(this,arguments);
+  };
+
+  /* ถ้า AI โยน error หรือหลุดจากฟังก์ชันโดยยังเป็นเทิร์นศัตรู ให้คืนเทิร์นผู้เล่น */
+  var _finalAiTurn=aiTurn;
+  aiTurn=async function(){
+   var g0=G;
+   try{ return await _finalAiTurn.apply(this,arguments); }
+   catch(err){
+    console.error('[AI] turn failed; recovering turn state',err);
+    if(G===g0&&!g0.over&&g0.cur===1){
+     try{endStun(1)}catch(e){}
+     try{beginTurn(0)}catch(e){}
+    }
+   }finally{
+    if(G===g0){
+     if(!g0.over&&g0.cur===1){
+      try{endStun(1)}catch(e){}
+      try{beginTurn(0)}catch(e){}
+     }
+     busy=false;
+     try{render()}catch(e){}
+    }
+   }
+  };
+ }catch(e){console.error('[Hunt safety guards] install failed',e)}
 })();
