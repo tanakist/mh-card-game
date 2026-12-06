@@ -70,6 +70,7 @@ const CONFIG = {
     // เรทออกต่อ 1 ครั้ง (รวม 100) — ไอเทมนับเป็น Common, สถานที่นับเป็น Rare
     // สมดุลใหม่: Apex+Disaster รวม 8% (เดิม 6%) · Epic 14% · ของพื้นฐานลดลงเล็กน้อย
     rates: { common: 48, rare: 30, epic: 14, apex: 6.5, disaster: 1.5 },
+    ultra: { rate: 0.1, tribes: ['ED', 'Lev'], els: ['d', 's'] },   // Disaster เผ่า Elder Dragon / Leviathan หรือธาตุมังกร / หลับ: รวมกันออกเพียง rate% ต่อครั้ง (ไม่รวมการันตี) · Disaster ที่เหลือคิดเรทตามสัดส่วนใบ
     pity: { at: 220, softStart: 120, softStep: 0.8 },   // Disaster: ตั้งแต่ครั้งที่ softStart เรทเพิ่มครั้งละ softStep% (น้ำหนัก) · ครบ 'at' ครั้ง = การันตี
     apexPity: { at: 30 },          // ครบ N ครั้งโดยไม่ได้ Apex/Disaster = ครั้งถัดไปการันตี Apex ขึ้นไป (ตัวนับแยกจากตัวนับ Disaster)
     tenGuarantee: 'epic',         // สุ่ม 10 ครั้งการันตีอย่างน้อยระดับนี้ 1 ใบ
@@ -330,6 +331,7 @@ const UNIT_KEYS = ALL_KEYS.filter(k => CARDS[k].k === 'm');
 const byCostName = (a, b) => (CARDS[a].cost - CARDS[b].cost) || CARDS[a].n.localeCompare(CARDS[b].n);
 const copyLimit = key => CONFIG.deck.copies[groupOf(CARDS[key])] || 3;
 const elsOf = c => c.el && c.el.length ? c.el : (c.k === 'm' ? ['n'] : []);
+const isUltra = k => { const c = CARDS[k], U = CONFIG.gacha.ultra; return !!(U && c && c.k === 'm' && tierOf(c) === 'disaster' && (U.tribes.indexOf(c.ty) >= 0 || elsOf(c).some(e => U.els.indexOf(e) >= 0))); };   // Disaster กลุ่มเรทต่ำพิเศษ
 
 /* =====================================================================
    3. HELPERS
@@ -477,7 +479,7 @@ let _gf = null;
 function gachaFeatured() {                                    // หน้าตู้ประจำรอบ: Apex 2 + Disaster 1 — หมุนเป็นลำดับสลับคงที่ (ไม่ซ้ำรอบก่อนหน้า)
   const ci = cycleInfo(); if (_gf && _gf.key === ci.key) return _gf.keys;
   const n = cycleNo(), F = CONFIG.gacha.featuredSet || {};
-  const order = (tier, seed) => { const a = UNIT_KEYS.filter(k => tierOf(CARDS[k]) === tier).sort(), rng = seededRng(seed); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
+  const order = (tier, seed) => { const a = UNIT_KEYS.filter(k => tierOf(CARDS[k]) === tier && !(tier === 'disaster' && isUltra(k))).sort(), rng = seededRng(seed); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; };
   const take = (arr, cnt) => { const out = []; for (let i = 0; i < Math.min(cnt, arr.length); i++) out.push(arr[(n * cnt + i) % arr.length]); return out; };
   const keys = take(order('apex', 'mhfeat:apex'), F.apex || 0).concat(take(order('disaster', 'mhfeat:disaster'), F.disaster || 0));
   _gf = { key: ci.key, keys }; return keys;
@@ -2215,7 +2217,8 @@ const featOf = b => b === 'newbie' ? [] : gachaFeatured().filter(k => bannerKeys
 function poolOf(b) { const ks = bannerKeys(b), o = {}; RARITY.forEach(r => { o[r] = ks.filter(k => tierOf(CARDS[k]) === r); }); return o; }
 const bannerName = b => b === 'newbie' ? '🌱 ตู้ผู้เล่นใหม่' : b === 'all' ? 'ตู้ปกติ' : `ตู้ ${EL_ICON[b] || ''} ${EL_NAME[b] || b}`;
 function rollTier(P, bonus) {                                   // bonus = น้ำหนักเพิ่มชั่วคราวต่อระดับ (soft pity ของ Disaster)
-  const R = CONFIG.gacha.rates, w = r => (R[r] || 0) + ((bonus && bonus[r]) || 0), av = RARITY.filter(r => P[r].length), sum = av.reduce((a, r) => a + w(r), 0);
+  const R = CONFIG.gacha.rates, U = CONFIG.gacha.ultra, uN = (P.ultra || []).length, dN = P.disaster.length, dShare = uN && (dN + uN) ? dN / (dN + uN) : 1;   // มีกลุ่มพิเศษ → Disaster ปกติลดตามสัดส่วนใบ
+  const w = r => r === 'ultra' ? ((U && U.rate) || 0) : (R[r] || 0) * (r === 'disaster' ? dShare : 1) + ((bonus && bonus[r]) || 0), av = RARITY.concat('ultra').filter(r => P[r] && P[r].length), sum = av.reduce((a, r) => a + w(r), 0);
   let x = Math.random() * sum, acc = 0;
   for (const r of av) { acc += w(r); if (x < acc) return r; }
   return av[0] || 'common';
@@ -2224,28 +2227,32 @@ function pullOne(forceMin, banner) {
   const G = CONFIG.gacha, P = poolOf(banner || 'all');
   const nb = banner === 'newbie' && S.newbie && !S.newbie.done;        // ตู้ผู้เล่นใหม่: นับการันตีแยก
   /* ตู้ผู้เล่นใหม่: สุ่มปกติไม่มี Apex/Disaster เลย — Apex ออกเฉพาะตอนการันตีครั้งที่ N · ตู้อื่น: การันตี Disaster อย่างเดียว */
-  const PR = nb ? Object.assign({}, P, { apex: [], disaster: [] }) : P;
+  const PR0 = nb ? Object.assign({}, P, { apex: [], disaster: [] }) : P;
+  const PR = Object.assign({}, PR0, { disaster: PR0.disaster.filter(k => !isUltra(k)), ultra: PR0.disaster.filter(isUltra) });   // แยกกลุ่มพิเศษออกจาก Disaster ปกติ
   const soft = (!nb && G.pity.softStart && P.disaster.length && S.pity >= G.pity.softStart) ? (S.pity - G.pity.softStart + 1) * G.pity.softStep : 0;   // Disaster soft pity
   let tier = rollTier(PR, soft ? { disaster: soft } : null);
-  const hi = (nb ? ['apex'] : ['disaster']).filter(r => P[r].length);
+  let ultra = false; if (tier === 'ultra') { ultra = true; tier = 'disaster'; }   // ได้กลุ่มพิเศษ = นับเป็น Disaster ปกติสำหรับการันตี/ตัวนับ
+  const hi = (nb ? ['apex'] : ['disaster']).filter(r => PR[r].length);
   const pc = nb ? S.newbie.pity : S.pity, atP = nb ? CONFIG.newbie.pity : G.pity.at;
   if (hi.length && pc + 1 >= atP) {
+    ultra = false;   // การันตีให้ Disaster ปกติเท่านั้น
     const w = hi.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s;
     tier = hi[0]; for (let i = 0; i < hi.length; i++) { if (x < w[i]) { tier = hi[i]; break; } x -= w[i]; }
   }
   if (!nb && G.apexPity && (S.apexPity || 0) + 1 >= G.apexPity.at && tier !== 'apex' && tier !== 'disaster') {   // ครบ N ครั้งไม่ได้ Apex ขึ้นไป → การันตี Apex ขึ้นไป
-    const up = ['apex', 'disaster'].filter(r => P[r].length);
+    const up = ['apex', 'disaster'].filter(r => PR[r].length);
     if (up.length) { const w = up.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s; tier = up[0]; for (let i = 0; i < up.length; i++) { if (x < w[i]) { tier = up[i]; break; } x -= w[i]; } }
   }
   if (forceMin && RARITY.indexOf(tier) < RARITY.indexOf(forceMin)) tier = forceMin;
-  if (!P[tier].length) {                       // ระดับนี้ไม่มีการ์ดในตู้นี้ → หาระดับที่ใกล้ที่สุด (ถ้าบังคับขั้นต่ำให้หาขึ้นก่อน)
+  let pool = ultra ? PR.ultra : PR[tier];
+  if (!pool.length) {                       // ระดับนี้ไม่มีการ์ดในตู้นี้ → หาระดับที่ใกล้ที่สุด (ถ้าบังคับขั้นต่ำให้หาขึ้นก่อน)
     const i0 = RARITY.indexOf(tier), dn = [], up = [];
     for (let i = i0 - 1; i >= 0; i--) dn.push(RARITY[i]);
     for (let i = i0 + 1; i < RARITY.length; i++) up.push(RARITY[i]);
-    tier = (forceMin ? up.concat(dn) : dn.concat(up)).find(r => P[r].length) || 'common';
+    tier = (forceMin ? up.concat(dn) : dn.concat(up)).find(r => PR[r].length) || 'common'; pool = PR[tier];
   }
-  let key = pick(P[tier]);
-  const feat = featOf(banner || 'all').filter(k => P[tier].indexOf(k) >= 0);   // ใบหน้าตู้ประจำรอบที่อยู่ในระดับที่ออก
+  let key = pick(pool);
+  const feat = ultra ? [] : featOf(banner || 'all').filter(k => pool.indexOf(k) >= 0);   // ใบหน้าตู้ประจำรอบที่อยู่ในระดับที่ออก
   if (feat.length && Math.random() < ((G.featuredBoost && G.featuredBoost[tier]) || 0)) key = pick(feat);
   const np = (nb ? (tier === 'apex' || tier === 'disaster') : tier === 'disaster') ? 0 : pc + 1;   // ตู้ปกติ: รีเซ็ตเฉพาะเมื่อได้ Disaster (Apex ไม่รีเซ็ต)
   S.pulls++;
@@ -2494,16 +2501,19 @@ function gachaResultHTML(res) {
 }
 function ratesHTML() {
   const G = CONFIG.gacha, bn = UI.gacha.banner, P0 = poolOf(bn), isNb = bn === 'newbie', P = isNb ? Object.assign({}, P0, { apex: [], disaster: [] }) : P0;
-  const sum = RARITY.filter(r => P[r].length).reduce((a, r) => a + (G.rates[r] || 0), 0) || 1;
-  const pct = r => { if (isNb && r === 'apex') return `ครั้งที่ ${CONFIG.newbie.pity} เท่านั้น`; if (!P[r].length) return '—'; const v = (G.rates[r] || 0) / sum * 100; return (Math.round(v * 10) / 10) + '%'; };
+  const uK = isNb ? [] : P.disaster.filter(isUltra), nK = P.disaster.length - uK.length, uR = uK.length ? ((G.ultra && G.ultra.rate) || 0) : 0;
+  const wt = r => (G.rates[r] || 0) * (r === 'disaster' && uK.length && P.disaster.length ? nK / P.disaster.length : 1);
+  const sum = RARITY.filter(r => r === 'disaster' ? nK > 0 : P[r].length).reduce((a, r) => a + wt(r), 0) + uR || 1;
+  const pct = r => { if (isNb && r === 'apex') return `ครั้งที่ ${CONFIG.newbie.pity} เท่านั้น`; if (!P[r].length || (r === 'disaster' && uK.length && !nK)) return '—'; const v = wt(r) / sum * 100; return (Math.round(v * 100) / 100) + '%'; };
   const feat = featOf(bn), fb = G.featuredBoost || {};
-  const featTxt = feat.length ? `<li>⭐ ใบหน้าตู้ (หมุนชุดใหม่ทุก ${CONFIG.cycle.hours} ชม.): ${feat.map(k => { const t = tierOf(CARDS[k]), n = feat.filter(x => tierOf(CARDS[x]) === t).length, p = (G.rates[t] || 0) / sum * 100 * (fb[t] || 0) / n; return esc(CARDS[k].n) + ' (' + RAR_LABEL[t] + ' ≈' + (Math.round(p * 100) / 100) + '% ต่อครั้ง)'; }).join(', ')}</li><li>เมื่อสุ่มได้ระดับ Apex มี ${Math.round((fb.apex || 0) * 100)}% ที่เป็นใบหน้าตู้ · ระดับ Disaster ${Math.round((fb.disaster || 0) * 100)}% (ส่วนที่เหลือสุ่มจากการ์ดระดับเดียวกันทั้งหมด)</li>` : '';
+  const featTxt = feat.length ? `<li>⭐ ใบหน้าตู้ (หมุนชุดใหม่ทุก ${CONFIG.cycle.hours} ชม.): ${feat.map(k => { const t = tierOf(CARDS[k]), n = feat.filter(x => tierOf(CARDS[x]) === t).length, p = wt(t) / sum * 100 * (fb[t] || 0) / n; return esc(CARDS[k].n) + ' (' + RAR_LABEL[t] + ' ≈' + (Math.round(p * 100) / 100) + '% ต่อครั้ง)'; }).join(', ')}</li><li>เมื่อสุ่มได้ระดับ Apex มี ${Math.round((fb.apex || 0) * 100)}% ที่เป็นใบหน้าตู้ · ระดับ Disaster ${Math.round((fb.disaster || 0) * 100)}% (ส่วนที่เหลือสุ่มจากการ์ดระดับเดียวกันทั้งหมด)</li>` : '';
   return `<div class="mx-mh"><h3>📊 เรทการออก · ${bannerName(bn)}</h3><button class="mx-x" data-act="close">✕</button></div>
     <table class="mx-tbl"><tr><th>ระดับ</th><th>โอกาส</th><th>จำนวนใบ</th></tr>
-    ${RARITY.map(r => `<tr><td><span style="color:${RAR_COLOR[r]}">●</span> ${RAR_LABEL[r]}</td><td>${pct(r)}</td><td>${P0[r].length}</td></tr>`).join('')}</table>
+    ${RARITY.map(r => `<tr><td><span style="color:${RAR_COLOR[r]}">●</span> ${RAR_LABEL[r]}</td><td>${pct(r)}</td><td>${r === 'disaster' && uK.length ? nK : P0[r].length}</td></tr>`).join('')}${uK.length ? `<tr><td><span style="color:${RAR_COLOR.disaster}">●</span> ${RAR_LABEL.disaster} กลุ่มพิเศษ</td><td>${Math.round(uR / sum * 10000) / 100}%</td><td>${uK.length}</td></tr>` : ''}</table>
     <ul class="mx-ul">${(bn === 'all' || bn === 'newbie') ? '<li>ตู้นี้มีการ์ดทุกใบ</li><li>ไอเทมนับเป็นระดับ Common · สถานที่นับเป็นระดับ Rare</li>' : `<li>ตู้นี้: มอนสเตอร์ธาตุ${esc(EL_NAME[bn] || bn)} ออกทุกระดับ · ยูนิตธาตุอื่น ไอเทม และสถานที่ ออกได้ถึงระดับ ${RAR_LABEL[G.lowTierMax]} ลงไป · ไม่มียูนิตหลายธาตุ (หาได้จากตู้ปกติเท่านั้น)</li><li>ธาตุที่ไม่มีตู้ของตัวเอง (ไร้ธาตุ พิษ อัมพาต หลับ เลือดไหล ระเบิด) รวมอยู่ในทุกตู้ธาตุ</li>`}
       <li>${bn === 'newbie' ? `การันตี: ครั้งที่ ${CONFIG.newbie.pity} ได้ Apex 1 ใบ · ไม่มี Disaster ในตู้นี้ · ตู้ปิดเมื่อได้ Apex` : `การันตี: ครบ ${G.pity.at} ครั้งโดยไม่ได้ Disaster ครั้งถัดไปได้ Disaster แน่นอน (เรท Disaster เพิ่มขึ้นเรื่อย ๆ ตั้งแต่ครั้งที่ ${G.pity.softStart}) · ครบ ${G.apexPity.at} ครั้งโดยไม่ได้ Apex/Disaster ครั้งถัดไปได้ Apex ขึ้นไปแน่นอน · ได้ Apex ไม่รีเซ็ตตัวนับ Disaster`}</li>
       <li>สุ่ม 10 ครั้ง ได้ ${RAR_LABEL[G.tenGuarantee]} ขึ้นไปอย่างน้อย 1 ใบ</li>
+      ${uK.length ? `<li>${RAR_LABEL.disaster} กลุ่มพิเศษ (${uK.map(k => esc(CARDS[k].n)).join(', ')}) รวมกันออกเพียง ${Math.round(uR / sum * 10000) / 100}% ต่อครั้ง · การันตีไม่ให้กลุ่มนี้</li>` : ''}
       ${featTxt}
       <li>ได้ซ้ำเกินโควตา: ${RARITY.map(r => `${RAR_LABEL[r]} +${G.dupeGold[r]}🪙`).join(' · ')}</li></ul>
     <div class="mx-row"><button class="mx-btn" data-act="close">ปิด</button></div>`;
