@@ -135,7 +135,36 @@ function flushFx(){
    },f.dl||0);
    return;
   }
-  if(f.t=='p'){var te=f.k=='m'?document.querySelector('.slot[data-o="'+f.o+'"][data-s="'+f.s+'"]'):(f.k=='i'&&f.tgt)?document.querySelector('.slot[data-o="'+f.tgt.o+'"][data-s="'+f.tgt.s+'"]'):$('#mid');if(!te||!f.rect)return;var gp=ghost(f.key,f.src);sfx('play');if(f.k=='m')te.style.visibility='hidden';fly(gp,f.rect,te.getBoundingClientRect(),520,function(){te.style.visibility=''});return}
+  if(f.t=='p'){
+   var targetSel=f.k=='m'?'.slot[data-o="'+f.o+'"][data-s="'+f.s+'"]':(f.k=='i'&&f.tgt)?'.slot[data-o="'+f.tgt.o+'"][data-s="'+f.tgt.s+'"]':null;
+   var te=targetSel?document.querySelector(targetSel):$('#mid');
+   if(!te||!f.rect||!f.rect.width||!f.rect.height)return;
+   /* การบินลงสนามต้องถือ lock จนจบจริง: ป้องกัน render/การเล่นใบถัดไป
+      แทนที่ DOM ช่องปลายทางระหว่างแอนิเมชัน (ทั้งผู้เล่นและ AI) */
+   var playGame=G,playLock=true;
+   TGX_LOCK=(TGX_LOCK||0)+1;
+   if(playGame)playGame.eng=(playGame.eng||0)+1;
+   function releasePlayLock(){
+    if(!playLock)return;playLock=false;
+    if(G===playGame){TGX_LOCK=Math.max(0,(TGX_LOCK||0)-1);playGame.eng=Math.max(0,(playGame.eng||0)-1)}
+   }
+   var gp=ghost(f.key,f.src),to=te.getBoundingClientRect();
+   if(f.k=='m')te.style.visibility='hidden';
+   try{
+    sfx('play');
+    fly(gp,f.rect,to,520,function(){
+     /* render อาจวาดช่องใหม่ จึงคืน visibility ให้ element ปัจจุบันด้วย selector */
+     var liveTarget=targetSel?document.querySelector(targetSel):$('#mid');
+     if(liveTarget)liveTarget.style.visibility='';
+     releasePlayLock();
+    });
+   }catch(err){
+    gp.remove();var liveTarget=targetSel?document.querySelector(targetSel):$('#mid');
+    if(liveTarget)liveTarget.style.visibility='';releasePlayLock();
+    console.warn('[Card summon animation]',err);
+   }
+   return;
+  }
   if(f.t=='h'||f.t=='x'){var e2=document.querySelector('.slot[data-o="'+f.o+'"][data-s="'+f.s+'"]');if(!e2)return;var v=document.createElement('div');v.className=f.t=='h'?'vfx-heal':'vfx-flash';sfx(f.t=='h'?'heal':'flash');e2.appendChild(v);e2.classList.add(f.t=='h'?'healfx':'flashfx');setTimeout(function(){v.remove()},900);return}
   if(f.t=='fd'){setTimeout(function(){var tg=document.querySelector('.slot[data-o="'+f.o+'"][data-s="'+f.s+'"]');if(!tg)return;var r=tg.getBoundingClientRect(),d=document.createElement('div');d.className='fl '+f.c;d.textContent=f.x;d.style.left=(r.left+r.width/2)+'px';d.style.top=(r.top+r.height/2)+'px';document.body.appendChild(d);setTimeout(function(){d.remove()},1300)},f.dl||0);return}
   if(f.t=='apfx'){var ab=f.o?$('#eb'):$('#pb');if(ab){ab.classList.remove('apglow');void ab.offsetWidth;ab.classList.add('apglow');setTimeout(function(){ab.classList.remove('apglow')},900)}return}
