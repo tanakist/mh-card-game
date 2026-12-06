@@ -2167,7 +2167,9 @@ function bzlScatter(o,cb){
   elr:{b1:'#d9503a',b2:'#ffc8b8',fl:'#ff8a6a',ring:'#ffb09a',cols:['#ffc8b8','#ff8a6a','#d9503a','#fff']}
  };
  /* ยูนิตนี้ได้รับ "บัพ" (ด้านบวก) จากสถานที่ปัจจุบันหรือไม่ + ข้อความสเตตัสที่เพิ่ม (ดีบัพ เช่น Wildspire/Elder's Recess ไม่นับ) */
- function fieldBuffInfo(u){
+ /* FIX: ฟังก์ชันนี้ถูกเรียกใน fieldBuffInfo แต่ไม่เคยถูกประกาศ -> ReferenceError ตอน render เมื่อสถานที่เป็น Elder's Recess (ด่าน 5★) */
+function elderPct(u,f){var c=u&&CARDS[u.key];if(!c||!f||!f.elder||c.ty!=='ED')return 0;return(Number(f.elderPct)||0)+(elOf(u).indexOf('f')>=0?(Number(f.elderFire)||0):0)}
+function fieldBuffInfo(u){
   var key=G&&G.fld,f=key&&CARDS[key];
   if(!u||!f||!CARDS[u.key])return null;
   var t=[],pl=0,pr=0,df=0,e=elOf(u);
