@@ -1228,7 +1228,7 @@ async function aiTurn(){
 }
 function render(){
  if(!G)return;if(G.over)sel=null;var me=G.p[0],en=G.p[1],su=sel&&sel.k=='u'?me.b[sel.s]:null;
- function bar(p,n,ap){return '<b>'+n+'</b><div class="hp"><i style="width:'+Math.max(0,p.hp/5)+'%"></i></div>❤ '+Math.max(0,p.hp)+' · 💎 '+p.cost+' · AP '+ap+' · 🃏'+p.hand.length}
+ function bar(p,n,ap){return '<b>'+n+'</b><div class="hp"><i style="width:'+Math.max(0,Math.min(100,p.hp*100/(p.mhp||500)))+'%"></i></div>❤ '+Math.max(0,p.hp)+' · 💎 '+p.cost+' · AP '+ap+' · 🃏'+p.hand.length}
  $('#eb').innerHTML=bar(en,'ศัตรู',G.cur==1?G.ap:3);
  $('#eb').className='bar'+(su&&canAct(su)&&!G.noAtk&&pcost(su)>0&&G.ap>=pcost(su)?' tg':'');
  $('#pb').innerHTML=bar(me,'คุณ',G.cur==0?G.ap:0)+' · เด็ค '+me.deck.length;

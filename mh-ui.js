@@ -3217,15 +3217,58 @@ function listenLiveInvites() {
   } catch(e){console.warn('[LIVE] invite listener setup',e);}
 }
 function liveRoomRef(id) { return AUTH.fs.doc(AUTH.db,'matches',id); }
+const LIVE_FX_OK = { f: 1, g: 1, fd: 1, und: 1, apfx: 1, h: 1, x: 1, fld: 1, blood: 1, sdg: 1, sctr: 1, ndash: 1, goil: 1, mv: 1 };   // fx ที่เป็นข้อมูลล้วน (ไม่มี DOM/ออบเจ็กต์) ส่งไปเล่นซ้ำฝั่งตรงข้ามได้
+const LIVE_SND_OK = { tgxRoarPlay: 1, kusRoarPlay: 1, gzRoarPlay: 1, djRoarPlay: 1, rjRoarPlay: 1, ggRoarPlay: 1, mzRoarPlay: 1, gosSnd: 1, glaRoarSnd: 1 };   // ฟังก์ชันเล่นเสียงคำราม
+const LIVE_WAVE_OK = { tgxWave: 1, gosWave: 1 };                                                                                                        // คลื่นเสียงรอบตัวยูนิต (ภาพล้วน)
+const LIVE_SFX_SKIP = { draw: 1, slide: 1, hit: 1, play: 1, click: 1 };                                                                                  // เสียงที่ fx ฝั่งรับเล่นเองอยู่แล้ว/เป็นเสียง UI ของผู้เล่น
+function liveJson(v) {                                                          // JSON.stringify ที่ไม่ล้มเมื่อมีเอฟเฟกต์ค้าง (tgxFx.al / eng / engd / kd อ้างย้อนกลับมาที่ G)
+  const known = function (k, x) {
+    if (x && typeof x === 'object') {
+      if (k === 'eng' || k === 'engd' || k === 'kd') return 1;                   // ออบเจ็กต์อนิเมชันของเอฟเฟกต์ที่ยังเล่นอยู่ (ฝั่งรับปลดเองไม่ได้ จึงส่งเป็นธงแล้วล้างตอนรับ)
+      if (k === 'al' && Array.isArray(x) && this && typeof this.t0 === 'number') return [];
+      if (k !== '' && typeof window !== 'undefined' && x === window.G) return undefined;
+    }
+    return x;
+  };
+  try { return JSON.stringify(v, known); }
+  catch (e) {                                                                    // เผื่อเอฟเฟกต์ใหม่ที่ยังไม่รู้จัก: ตัดวงอ้างอิงทั่วไป
+    const stack = [];
+    return JSON.stringify(v, function (k, x) {
+      x = known.call(this, k, x);
+      if (!x || typeof x !== 'object') return x;
+      while (stack.length && stack[stack.length - 1] !== this) stack.pop();
+      if (stack.indexOf(x) >= 0) return undefined;
+      stack.push(x); return x;
+    });
+  }
+}
+function liveTimeEnc(v, now) {                                                  // timestamp (ms) -> {__ago} : นาฬิกาสองเครื่องไม่ตรงกัน เอฟเฟกต์ที่คำนวณจาก Date.now()-t0 จะเพี้ยนถ้าไม่แปลง
+  if (!v || typeof v !== 'object') return;
+  Object.keys(v).forEach(k => {
+    const x = v[k];
+    if (typeof x === 'number' && x > 1.5e12 && x < now + 3.6e6) v[k] = { __ago: Math.max(0, now - x) };
+    else if (x && typeof x === 'object') liveTimeEnc(x, now);
+  });
+}
+function liveTimeDec(v, now) {
+  if (!v || typeof v !== 'object') return;
+  Object.keys(v).forEach(k => {
+    const x = v[k];
+    if (x && typeof x === 'object') {
+      if (typeof x.__ago === 'number' && Object.keys(x).length === 1) v[k] = now - x.__ago;
+      else liveTimeDec(x, now);
+    }
+  });
+}
 function liveTransform(state, flip) {
-  const x=JSON.parse(JSON.stringify(state));
+  const x=JSON.parse(liveJson(state));
   if(flip){const p=x.p[0];x.p[0]=x.p[1];x.p[1]=p;x.cur=1-(x.cur||0);}
   if(!flip)return x;   // host: สถานะหลักอยู่ในมุมมองของ host อยู่แล้ว — ห้ามพลิกเจ้าของยูนิต (o) โดยไม่สลับฝั่ง ไม่งั้นยูนิตกับแถวไม่ตรงกัน
   const walk=v=>{if(!v||typeof v!=='object')return;if(Array.isArray(v)){v.forEach(walk);return;}Object.keys(v).forEach(k=>{if(k==='o'&&(v[k]===0||v[k]===1))v[k]=1-v[k];else walk(v[k]);});};
   walk(x); return x;
 }
-function liveCanonicalState() { const g=curG(); if(!g)return null; const state=liveTransform(g,LIVE.role==='guest'); if(Array.isArray(state.log)&&state.log.length>40)state.log=state.log.slice(-40); if(Array.isArray(state._mxLiveEvents)&&state._mxLiveEvents.length>40)state._mxLiveEvents=state._mxLiveEvents.slice(-40); return state; }
-function liveLocalState(state) { return liveTransform(state,LIVE.role==='guest'); }
+function liveCanonicalState() { const g=curG(); if(!g)return null; const state=liveTransform(g,LIVE.role==='guest'); if(Array.isArray(state.log)&&state.log.length>40)state.log=state.log.slice(-40); if(Array.isArray(state._mxLiveEvents)&&state._mxLiveEvents.length>150)state._mxLiveEvents=state._mxLiveEvents.slice(-150); liveTimeEnc(state,Date.now()); return state; }
+function liveLocalState(state) { const x=liveTransform(state,LIVE.role==='guest'); liveTimeDec(x,Date.now()); return x; }
 function subscribeLiveRoom(id) {
   if(LIVE.roomUnsub){try{LIVE.roomUnsub()}catch(e){}}
   LIVE.roomId=id; LIVE.roomRef=liveRoomRef(id);
@@ -3234,14 +3277,22 @@ function subscribeLiveRoom(id) {
     const d=snap.data(); LIVE.roomData=d;
     if(d.status==='ready' && LIVE.role==='host') { openModal(liveRoomHTML()); return; }
     if((d.status==='playing'||d.status==='finished')&&d.state){
-      if(d.updatedBy===AUTH.user.uid){LIVE.lastRev=Math.max(LIVE.lastRev,+d.rev||0);if(curG())LIVE.lastSig=JSON.stringify(curG());return;}
+      if(d.updatedBy===AUTH.user.uid){LIVE.lastRev=Math.max(LIVE.lastRev,+d.rev||0);if(curG())LIVE.lastSig=liveJson(curG());return;}
       if((+d.rev||0)>LIVE.lastRev || !LIVE.active){applyLiveSnapshot(d);}
       return;
     }
     if(d.status==='abandoned' && d.abandonedBy!==AUTH.user.uid){
-      const g=curG(); if(g){g.over=true;g._mxSurrenderBy=d.abandonedBy;g._mxDone=false;try{window.render()}catch(e){}}
+      const g=curG();
+      if(g&&!(g._mxLivePvP&&g._mxAbandonHandled)){
+        g._mxAbandonHandled=true; g.over=true; g._mxSurrenderBy=d.abandonedBy;
+        try{window.sel=null;window.busy=false;window.TGX_LOCK=0;if(typeof window.tgxFxClear==='function')window.tgxFxClear();}catch(e){}
+        if(!g._mxDone){g._mxDone=true;try{showReward('win',g);}catch(e){console.error('[LIVE] abandon reward',e);}}
+        const t=document.getElementById('ovt');if(t)t.textContent='ชนะ! อีกฝ่ายยอมแพ้';
+        const ov=document.getElementById('ov');if(ov)ov.style.display='flex';
+        try{window.render()}catch(e){}
+      }
       toast('อีกฝ่ายยอมแพ้หรือออกจากเกมแล้ว');
-      setTimeout(()=>{if(g&&!g._mxDone){g._mxDone=true;showReward('win',g);const t=document.getElementById('ovt');if(t)t.textContent='ชนะ! อีกฝ่ายยอมแพ้';const ov=document.getElementById('ov');if(ov)ov.style.display='flex';}cleanupLive(false);},250);
+      setTimeout(()=>cleanupLive(false),300);
     }
     if(d.status==='cancelled' && LIVE.active){toast('ห้องต่อสู้ถูกยกเลิก');cleanupLive(false);API.show();}
   },e=>{console.warn('[LIVE] room listener',e);toast('เชื่อมต่อห้องต่อสู้ไม่ได้: '+authErrorText(e));});
@@ -3252,8 +3303,9 @@ function liveSanitize(g) {                                   // สถานะ�
     P.hp = Math.max(0, Math.round(Number(P.hp) || 0));
     (P.b || []).forEach((u, i) => {
       if (!u) return;
-      if (u.eng && typeof u.eng === 'object') u.eng = 0;     // ธงเอฟเฟกต์กลืนกิน (มีวงอ้างอิงกลับ G) ของอีกฝั่งที่ยังเล่นไม่จบ
-      if (u.engd && typeof u.engd === 'object') u.engd = 0;
+      if (u.eng) u.eng = 0;                                  // ธงเอฟเฟกต์กลืนกินของอีกฝั่งที่ยังเล่นไม่จบ — ฝั่งรับไม่มีตัวจับเวลาปลด จึงต้องล้างเอง
+      if (u.engd) u.engd = 0;
+      if (u.kd) u.kd = 0;
       u.hp = Math.max(0, Number(u.hp) || 0);
       if (u.hp <= 0) P.b[i] = null;                           // ยูนิต HP หมดแล้วต้องไม่ค้างบนสนาม
     });
@@ -3268,7 +3320,7 @@ function applyLiveSnapshot(d) {
     liveSanitize(g);
     g._mxLv='friend'; g._mxLivePvP=true; g._mxFriend=LIVE.role==='guest'?(d.hostName||'เพื่อน'):(d.guestName||'เพื่อน');
     if(g.over)g._mxDone=false;
-    const pending=[];
+    const pending=[],after=[];
     (Array.isArray(g._mxLiveEvents)?g._mxLiveEvents:[]).forEach(ev=>{
       if(!ev||!ev.id||LIVE.seenEvents[ev.id])return;
       LIVE.seenEvents[ev.id]=1;
@@ -3281,6 +3333,10 @@ function applyLiveSnapshot(d) {
         const eb=document.getElementById('eb'),r=eb?eb.getBoundingClientRect():null;
         if(r)window.fxq.push({t:'p',key:ev.key,k:'m',o:ev.o?1:0,s:ev.s,src:null,rect:{left:r.left+r.width/2-38,top:r.top,width:76,height:128},tgt:null});
       }
+      else if(ev.t==='fx'&&ev.f&&LIVE_FX_OK[ev.f.t]){const f=Object.assign({},ev.f);if(f.o!=null)f.o=f.o?1:0;window.fxq.push(f);}
+      else if(ev.t==='sfx'&&typeof ev.n==='string'){after.push(()=>{if(typeof window.sfx==='function')window.sfx(ev.n)});}
+      else if(ev.t==='snd'&&LIVE_SND_OK[ev.fn]){after.push(()=>{if(typeof window[ev.fn]==='function')window[ev.fn]()});}
+      else if(ev.t==='wave'&&LIVE_WAVE_OK[ev.fn]&&Number.isInteger(ev.s)){after.push(()=>{const u=g.p[ev.o?1:0]&&g.p[ev.o?1:0].b[ev.s];if(u&&typeof window[ev.fn]==='function')window[ev.fn](u)});}
       else if(ev.t==='item'&&Number.isInteger(ev.s)&&ev.s>=0){
         const el=document.querySelector('.slot[data-o="'+(ev.o?1:0)+'"][data-s="'+ev.s+'"]');
         if(ev.kind==='sbb'&&el){const r=el.getBoundingClientRect();window.fxq.push({t:'boom',o:ev.o?1:0,rect:{left:r.left,top:r.top,width:r.width,height:r.height}})}
@@ -3290,7 +3346,8 @@ function applyLiveSnapshot(d) {
     API.hide(); clearReward();
     if(g.over){const title=document.getElementById('ovt'),ov=document.getElementById('ov');if(title)title.textContent=g.p&&g.p[0]&&g.p[0].hp<=0?'พ่ายแพ้...':'ชัยชนะ! 🏆';if(ov)ov.style.display='flex';}
     if(typeof window.render==='function')window.render();
-    LIVE.lastSig=JSON.stringify(g); if(g.over)setTimeout(()=>{LIVE.active=false;},5000);
+    setTimeout(()=>{if(window.G!==g)return;after.slice(0,40).forEach(fn=>{try{fn()}catch(e){}})},40);   // เสียง/คลื่นเสียงเล่นหลังวาดช่องเสร็จ
+    LIVE.lastSig=liveJson(g); if(g.over)setTimeout(()=>{LIVE.active=false;},5000);
   } catch(e){console.error('[LIVE] apply state',e);toast('โหลดสถานะเกมจากเพื่อนไม่สำเร็จ');}
   LIVE.applying=false;
 }
@@ -3334,7 +3391,7 @@ async function startLiveMatch() {
     g._mxLivePvP=true; g._mxLv='friend';
     const state=liveCanonicalState();
     await AUTH.fs.updateDoc(LIVE.roomRef,{status:'playing',state,rev:1,turnUid:d.hostUid,updatedBy:AUTH.user.uid,updatedAt:Date.now()});
-    LIVE.lastRev=1;LIVE.lastSig=JSON.stringify(g);LIVE.roomData=Object.assign({},d,{status:'playing',rev:1,turnUid:d.hostUid});
+    LIVE.lastRev=1;LIVE.lastSig=liveJson(g);LIVE.roomData=Object.assign({},d,{status:'playing',rev:1,turnUid:d.hostUid});
     toast('เริ่มการต่อสู้สดแล้ว!');
   } catch(e){console.error('[LIVE] start match',e);LIVE.active=false;toast('เริ่มเกมออนไลน์ไม่สำเร็จ: '+authErrorText(e));}
 }
@@ -3342,9 +3399,33 @@ function recordLiveActionEvent(ev) {
   const g=curG(); if(!LIVE.active||LIVE.applying||!g||!AUTH.user||!ev)return;
   if(!Array.isArray(g._mxLiveEvents))g._mxLiveEvents=[];
   ev.id=AUTH.user.uid+':'+(++LIVE.eventSeq); ev.by=AUTH.user.uid; ev.at=Date.now();
-  g._mxLiveEvents.push(ev); if(g._mxLiveEvents.length>40)g._mxLiveEvents.splice(0,g._mxLiveEvents.length-40);
+  g._mxLiveEvents.push(ev); if(g._mxLiveEvents.length>150)g._mxLiveEvents.splice(0,g._mxLiveEvents.length-150);
+}
+function liveCaptureFx() {                                   // ก่อน render กินคิวอนิเมชัน: คัดลอก fx ที่เป็นข้อมูลล้วนไปเป็นอีเวนต์ให้ฝั่งตรงข้ามเล่นซ้ำ (ตัวเลขดาเมจ/บัฟ/ฮีล/เรืองแสง ฯลฯ)
+  const g = curG(), q = window.fxq; if (!g || !Array.isArray(q) || !q.length) return;
+  q.forEach(f => {
+    if (!f || f.__lv || !LIVE_FX_OK[f.t]) return; f.__lv = 1;
+    const c = {}; Object.keys(f).forEach(k => { const v = f[k]; if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') c[k] = v; });
+    recordLiveActionEvent({ t: 'fx', f: c });
+  });
 }
 function installLiveActionEventHooks() {
+  const oldSfx = window.sfx;                                   // เสียงเอฟเฟกต์ที่ฝั่งเราเล่น -> ส่งชื่อให้ฝั่งตรงข้ามเล่นด้วย
+  if (typeof oldSfx === 'function' && !oldSfx.__live) {
+    let lastN = '', lastAt = 0;
+    const w = function (n) { if (LIVE.active && !LIVE.applying && typeof n === 'string' && !LIVE_SFX_SKIP[n]) { const t = Date.now(); if (n !== lastN || t - lastAt > 150) { lastN = n; lastAt = t; recordLiveActionEvent({ t: 'sfx', n }); } } return oldSfx.apply(this, arguments); };
+    w.__live = 1; window.sfx = w;
+  }
+  Object.keys(LIVE_SND_OK).forEach(fn => {                     // เสียงคำรามของการ์ดแต่ละใบ
+    const old = window[fn]; if (typeof old !== 'function' || old.__live) return;
+    const w = function () { if (LIVE.active && !LIVE.applying) recordLiveActionEvent({ t: 'snd', fn }); return old.apply(this, arguments); };
+    w.__live = 1; window[fn] = w;
+  });
+  Object.keys(LIVE_WAVE_OK).forEach(fn => {                    // คลื่นเสียงรอบตัวยูนิต
+    const old = window[fn]; if (typeof old !== 'function' || old.__live) return;
+    const w = function (u) { try { if (LIVE.active && !LIVE.applying && u && typeof u.o === 'number') { const s = window.slotOf(u); if (s >= 0) recordLiveActionEvent({ t: 'wave', fn, o: u.o ? 1 : 0, s }); } } catch (e) {} return old.apply(this, arguments); };
+    w.__live = 1; window[fn] = w;
+  });
   ['attackUnit','attackPlayer'].forEach(name=>{
     const old=window[name]; if(typeof old!=='function'||old.__liveActionEvents)return;
     const wrapped=function(attacker,target){
@@ -3375,10 +3456,15 @@ function scheduleLivePublish(force) {
   clearTimeout(LIVE.publishTimer);
   LIVE.publishTimer=setTimeout(()=>publishLiveState(LIVE.forcePublish),100);
 }
-async function publishLiveState(force) {
+function publishLiveState(force) {                          // เข้าคิวทีละงาน: กดจบเทิร์นเร็วหลังทำแอ็กชันอยู่ ต้องไม่ให้สถานะ "ยังเป็นตาเรา" ไปเขียนทับ "ส่งตาให้อีกฝ่าย"
+  if (force) LIVE.forcePublish = true;
+  LIVE.pubQ = (LIVE.pubQ || Promise.resolve()).catch(() => {}).then(() => publishLiveStateNow(force || LIVE.forcePublish));
+  return LIVE.pubQ;
+}
+async function publishLiveStateNow(force) {
   const g=curG(); if(!LIVE.active||LIVE.applying||!g||!LIVE.roomRef)return;
   if(g.cur!==0&&!force&&!g.over)return;
-  const localSig=JSON.stringify(g); if(localSig===LIVE.lastSig&&!force)return;
+  const localSig=liveJson(g); if(localSig===LIVE.lastSig&&!force)return;
   const state=liveCanonicalState(),uid=AUTH.user&&AUTH.user.uid;
   if(!state||!uid)return;
   try {
@@ -3398,10 +3484,13 @@ async function publishLiveState(force) {
   LIVE.forcePublish=false;
 }
 function endLiveTurn() {
-  const g=curG(); if(!LIVE.active||!g||g.over||g.cur!==0||LIVE.ending||(g.eng||0)>0)return;
-  LIVE.ending=true;
-  try{window.sel=null;window.endStun(0);window.beginTurn(1);window.busy=false;window.render();scheduleLivePublish(true);}
-  catch(e){console.error('[LIVE] end turn',e);}
+  const g=curG(); if(!LIVE.active||!g||g.over||g.cur!==0||LIVE.ending)return;
+  if((g.eng||0)>0||(window.TGX_LOCK||0)>0){LIVE.pendingEnd=Date.now();return;}   // อนิเมชันยังเล่นอยู่: จำไว้แล้วจบเทิร์นให้เองเมื่อเสร็จ (ไม่ทิ้งการกดเงียบ ๆ)
+  LIVE.pendingEnd=0; LIVE.ending=true;
+  try{window.sel=null;window.endStun(0);window.beginTurn(1);}
+  catch(e){console.error('[LIVE] end turn',e);if(g.cur===0)g.cur=1;}   // เอฟเฟกต์ต้นเทิร์นอีกฝั่งพัง: ต้องยังส่งตาต่อ ไม่ให้เกมค้างรอกัน
+  try{window.busy=false;window.render();}catch(e){console.error('[LIVE] end turn render',e);}
+  scheduleLivePublish(true);
   setTimeout(()=>{LIVE.ending=false;},250);
 }
 async function abandonLiveMatch() {
@@ -3416,7 +3505,7 @@ function cleanupLive(cancel) {
 }
 function installLiveGameHooks() {
   try { installLiveActionEventHooks();
-    if(typeof window.render==='function'&&!window.render.__livePvp){const old=window.render;const wrapped=function(){const r=old.apply(this,arguments);if(LIVE.active&&!LIVE.applying)scheduleLivePublish(false);return r;};wrapped.__livePvp=1;window.render=wrapped;}
+    if(typeof window.render==='function'&&!window.render.__livePvp){const old=window.render;const wrapped=function(){if(LIVE.active&&!LIVE.applying){try{liveCaptureFx()}catch(e){}}const r=old.apply(this,arguments);if(LIVE.active&&!LIVE.applying)scheduleLivePublish(false);return r;};wrapped.__livePvp=1;window.render=wrapped;}
     document.addEventListener('click',ev=>{
       if(!LIVE.active)return;
       const yes=ev.target.closest('#ewyes');
@@ -3424,7 +3513,12 @@ function installLiveGameHooks() {
       const end=ev.target.closest('#end');
       if(end&&curG()&&curG().cur===0&&curG().ap<=0){ev.preventDefault();ev.stopImmediatePropagation();endLiveTurn();}
     },true);
-    if(!LIVE.poller)LIVE.poller=setInterval(()=>{const g=curG();if(!LIVE.active||LIVE.applying||!g)return;if(g.cur===0||g.over){const sig=JSON.stringify(g);if(sig!==LIVE.lastSig)scheduleLivePublish(false);}},500);
+    if(!LIVE.poller)LIVE.poller=setInterval(()=>{const g=curG();if(!LIVE.active||LIVE.applying||!g)return;
+      if(LIVE.pendingEnd&&!g.over){if(Date.now()-LIVE.pendingEnd>8000)LIVE.pendingEnd=0;else if((g.eng||0)<=0&&(window.TGX_LOCK||0)<=0)endLiveTurn();}
+      if(!g.over&&((g.eng||0)>0||(window.TGX_LOCK||0)>0)){   // ตัวกันค้าง: ล็อกอนิเมชันถูกถือนานเกินจริง (Fatalis นานสุด ~20 วิ) -> ปลดให้
+        LIVE.lockSince=LIVE.lockSince||Date.now();
+        if(Date.now()-LIVE.lockSince>24000){console.warn('[LIVE] animation lock timeout; releasing');window.TGX_LOCK=0;g.eng=0;window.busy=false;try{if(typeof window.tgxFxClear==='function')window.tgxFxClear();window.render();}catch(e){}LIVE.lockSince=0;}
+      }else LIVE.lockSince=0;if(g.cur===0||g.over){const sig=liveJson(g);if(sig!==LIVE.lastSig)scheduleLivePublish(false);}},500);
   } catch(e){console.warn('[LIVE] game hooks',e);}
 }
 
