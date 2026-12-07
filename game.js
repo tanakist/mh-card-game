@@ -283,7 +283,7 @@ function dmgUnit(t,d,src,raw){
 function onDeath(t){
  if(t.key=='apt'&&!(t.st&&t.st.para)){units(t.o).forEach(function(u){u.df=Math.min(50,(u.df||0)+10);fl(u.o,slotOf(u),'+10 DEF','g')});log('Aptonoth: พันธมิตรทั้งหมดได้ป้องกัน +10')}
 }
-function dmgPlayer(pi,d){fl(pi,-1,'-'+d,'r');G.p[pi].hp-=d;if(G.p[pi].hp<=0&&!G.over){G.over=true;sel=null;$('#ovt').textContent=pi?'ชัยชนะ! 🏆':'พ่ายแพ้...';$('#ov').style.display='flex'}}
+function dmgPlayer(pi,d){fl(pi,-1,'-'+d,'r');G.p[pi].hp=Math.max(0,G.p[pi].hp-d);if(G.p[pi].hp<=0&&!G.over){G.over=true;sel=null;$('#ovt').textContent=pi?'ชัยชนะ! 🏆':'พ่ายแพ้...';$('#ov').style.display='flex'}}
 
 /* ===== PASSIVES ตอนลงสนาม: Great Jagras / Kulu-Ya-Ku / Pukei-Pukei ===== */
 var KULU_ROCK=30,KULU_EGG=40; /* ดาเมจหิน / ปริมาณฮีลไข่ — ปรับตัวเลขตรงนี้ได้ */
@@ -4413,7 +4413,7 @@ var _flushFxGogOil=flushFx;flushFx=function(){
   if(a&&t&&G&&a.o!==t.o&&t.key!=='dal'){var d=live('dal').find(function(v){return v.o===t.o});if(d){log('Dalamadur: บังคับให้ศัตรูโจมตีมัน');t=d}}
   var before=t&&t.hp;
   var r=_attack.apply(this,arguments);
-  if(a&&a.bloodblight&&t&&before!=null){var dealt=Math.max(0,before-(alive(t)?t.hp:0));var heal=Math.floor(dealt*(CARDS.gai.gaiHealPct||.20));if(heal>0){a.hp=Math.min(a.mh,a.hp+heal);G.p[a.o].hp=Math.min(500,G.p[a.o].hp+heal);fl(a.o,slotOf(a),'🩸 +'+heal,'g');log('Bloodblight: ฟื้นฟู HP '+heal)}}
+  if(a&&a.bloodblight&&t&&before!=null){var dealt=Math.max(0,before-(alive(t)?t.hp:0));var heal=Math.floor(dealt*(CARDS.gai.gaiHealPct||.20));if(heal>0){a.hp=Math.min(a.mh,a.hp+heal);G.p[a.o].hp=Math.min(G.p[a.o].mhp||500,G.p[a.o].hp+heal);fl(a.o,slotOf(a),'🩸 +'+heal,'g');log('Bloodblight: ฟื้นฟู HP '+heal)}}
   return r};
 
  /* Dalamadur: โจมตีผู้เล่นตรงๆ ไม่ได้ ต้องโจมตี Dalamadur แทน (ผู้เล่น + AI + Nargacuga) */
@@ -5016,7 +5016,7 @@ function rajangCheck(u){
  }
  function malHeal(u,d,pct){
   if(!isAlive(u)||d<=0)return;
-  var h=Math.floor(d*pct),own=Math.min(h,u.mh-u.hp),pl=Math.min(h,500-G.p[u.o].hp);
+  var h=Math.floor(d*pct),own=Math.min(h,u.mh-u.hp),pl=Math.min(h,(G.p[u.o].mhp||500)-G.p[u.o].hp);
   if(own>0){u.hp+=own;fl(u.o,slotOf(u),'🩸 +'+own,'g')}
   if(pl>0){G.p[u.o].hp+=pl;fl(u.o,-1,'+'+pl,'g')}
  }
@@ -5195,7 +5195,7 @@ function rajangCheck(u){
     var dealt=Math.max(0,before-v.hp),m=units(p).find(function(x){return x.key==='mal'&&isAlive(x)});
     var qp=(CARDS.mal.malQurioHeal||20)/100;
     if(m)malHeal(m,dealt,qp);
-    else {var h=Math.floor(dealt*qp);G.p[p].hp=Math.min(500,G.p[p].hp+h);fl(p,-1,'+'+h,'g')}
+    else {var h=Math.floor(dealt*qp);G.p[p].hp=Math.min(G.p[p].mhp||500,G.p[p].hp+h);fl(p,-1,'+'+h,'g')}
    });
    return true;
   }

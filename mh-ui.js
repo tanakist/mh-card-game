@@ -35,6 +35,8 @@ const CONFIG = {
     maxApex: 4,                   // Apex รวมกันได้ไม่เกิน (ในเด็ค)
     maxDisaster: 1                // Disaster รวมกันได้ไม่เกิน (ในเด็ค)
   },
+  daily: { extra: 5, pvpChance: .35 },   // ภารกิจรายวัน: เสริมกี่ใบ (1 ใบ/หมวด: play·element·tribe·mode·combo) · โอกาสมีภารกิจ PvP เพิ่ม
+  hunterHp: 700,                  // เลือดบ้านของทุกฝ่าย (เดิม 500): ผู้เล่น ศัตรู/บอสด่าน และ PvP สดทั้งสองฝั่งเท่ากัน · ใช้เป็นเพดานฮีลด้วย
   start: { name: 'นักล่า', gold: 500, gems: 3000, tickets: 50 },   // ทรัพยากรตอนเริ่มเล่นครั้งแรก
   battle: {
     defaultLevel: 'normal',
@@ -92,6 +94,7 @@ const CONFIG = {
    GOOGLE LOGIN — ใส่ค่าจาก Firebase Console ในส่วนนี้ก่อนใช้งานจริง
    Firebase Web config เป็นค่าระบุโปรเจกต์ ไม่ใช่ service-account/private key
    ===================================================================== */
+const hunterCap = () => Math.max(500, Math.round(+CONFIG.hunterHp || 500));   // เลือดบ้านผู้เล่น (โหมดเล่นเดี่ยว)
 const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyCw33xZM7gvVLu15WN9noALdF3V-txf8gs',
   authDomain: 'mh-card-game-e2f08.firebaseapp.com',
@@ -292,7 +295,7 @@ const DECK_RULE_TEXT = () => {
   ];
 };
 const HOWTO_TEXT = [
-  ['🎯 เป้าหมาย', 'ลด HP ผู้เล่นฝ่ายตรงข้ามจาก 500 ให้เหลือ 0 ก่อนที่ HP ของคุณจะหมด'],
+  ['🎯 เป้าหมาย', 'ลด HP ผู้เล่นฝ่ายตรงข้ามจาก ' + hunterCap() + ' ให้เหลือ 0 ก่อนที่ HP ของคุณจะหมด (ทั้งสองฝ่ายเริ่มที่ ' + hunterCap() + ' HP)'],
   ['🔄 ลำดับเทิร์น', 'เริ่มเทิร์น: จั่ว 1 ใบ → ได้ Cost ใหม่ = 2 + เลขเทิร์น (สูงสุด 10) → ได้ <b>3 AP</b> → ลงการ์ด / โจมตี / ย้ายตำแหน่ง → จบเทิร์น · เริ่มเกมมือ 4 ใบ ถือได้สูงสุด 8 ใบ · ผู้เล่นคนแรก <b>ห้ามโจมตีในเทิร์นแรกสุด</b>'],
   ['💰 Cost กับ AP', '<b>Cost</b> ใช้จ่ายค่าลงการ์ด (รีเซ็ตทุกเทิร์น · ถ้าศัตรูมีคอมโบน้ำ เพดาน Cost ลดลง 3) · <b>AP</b> ใช้ทำการกระทำ: โจมตี 1 AP (2 AP ถ้าติดน้ำแข็ง) · ย้ายตำแหน่ง 1 AP · จั่วการ์ดเพิ่ม 1 AP · ยูนิตหนึ่งตัวโจมตีหรือย้ายได้อย่างใดอย่างหนึ่งต่อเทิร์น · การ์ดลงสนามไม่เสีย AP'],
   ['🗺 สนาม', 'มี 5 ช่องต่อฝั่ง · แตะยูนิตของคุณแล้วแตะยูนิตศัตรูเพื่อโจมตี · ถ้าช่องตรงข้ามว่าง ยูนิตโจมตีผู้เล่นได้โดยตรง (1 AP)'],
@@ -401,15 +404,58 @@ function save() { if (sbxOn()) return; try { achSyncSeen(); } catch (e) {} try {
 
 /* ---- DAILY LOGIN & MISSIONS ---- */
 const DAILY_MISSIONS = [
-  { id: 'battle2', title: 'ออกล่าให้สำเร็จ 2 ครั้ง', desc: 'เล่นจบการต่อสู้ 2 เกม (ไม่รวมการยอมแพ้)', goal: 2, reward: 2, stat: 'battles' },
-  { id: 'win1', title: 'คว้าชัยชนะ 1 ครั้ง', desc: 'ชนะการต่อสู้ในโหมดใดก็ได้', goal: 1, reward: 2, stat: 'wins' },
-  { id: 'hard1', title: 'พิชิตระดับยาก', desc: 'เอาชนะ AI ในระดับยาก', goal: 1, reward: 3, stat: 'hardWins' },
-  { id: 'friend1', title: 'ลงสนามกับเพื่อน', desc: 'เล่น PvP สดกับเพื่อนให้จบ 1 เกม', goal: 1, reward: 2, stat: 'friendBattles' },
-  { id: 'friendWin1', title: 'ผู้ชนะในสนามมิตรภาพ', desc: 'ชนะการต่อสู้ PvP สดกับเพื่อน 1 ครั้ง', goal: 1, reward: 3, stat: 'friendWins' },
-  { id: 'units5', title: 'เรียกกำลังเสริม', desc: 'ลงการ์ดยูนิตทั้งหมด 5 ใบ', goal: 5, reward: 2, stat: 'unitsPlayed' },
-  { id: 'items3', title: 'ใช้เครื่องมือนักล่า', desc: 'ใช้การ์ดไอเทม 3 ใบ', goal: 3, reward: 2, stat: 'itemsUsed' },
-  { id: 'attacks5', title: 'บุกโจมตี', desc: 'โจมตีด้วยยูนิตทั้งหมด 5 ครั้ง', goal: 5, reward: 2, stat: 'attacks' }
+  /* core = แสดงทุกวัน · cat = หมวด (ภารกิจเสริมสุ่มวันละ 1 ใบต่อหมวด หมุนเวียนตามวันที่) */
+  { id: 'battle2', core: 1, title: 'ออกล่าให้สำเร็จ 2 ครั้ง', desc: 'เล่นจบการต่อสู้ 2 เกม (ไม่รวมการยอมแพ้)', goal: 2, reward: 2, stat: 'battles' },
+  { id: 'win1', core: 1, title: 'คว้าชัยชนะ 1 ครั้ง', desc: 'ชนะการต่อสู้ในโหมดใดก็ได้', goal: 1, reward: 2, stat: 'wins' },
+  { id: 'hard1', cat: 'play', title: 'พิชิตระดับยาก', desc: 'เอาชนะ AI ในระดับยาก', goal: 1, reward: 3, stat: 'hardWins' },
+  { id: 'units5', cat: 'play', title: 'เรียกกำลังเสริม', desc: 'ลงการ์ดยูนิตทั้งหมด 5 ใบ', goal: 5, reward: 2, stat: 'unitsPlayed' },
+  { id: 'items3', cat: 'play', title: 'ใช้เครื่องมือนักล่า', desc: 'ใช้การ์ดไอเทม 3 ใบ', goal: 3, reward: 2, stat: 'itemsUsed' },
+  { id: 'attacks5', cat: 'play', title: 'บุกโจมตี', desc: 'โจมตีด้วยยูนิตทั้งหมด 5 ครั้ง', goal: 5, reward: 2, stat: 'attacks' },
+  { id: 'attacks10', cat: 'play', title: 'ศึกดุเดือด', desc: 'โจมตีด้วยยูนิตทั้งหมด 10 ครั้ง', goal: 10, reward: 3, stat: 'attacks' },
+  { id: 'midwin', cat: 'play', title: 'พิชิตศัตรูตัวจริง', desc: 'ชนะ AI ระดับปานกลางหรือยาก (ไม่นับโหมดด่าน/ท้าทาย)', goal: 1, reward: 2, stat: 'midWins' },
+  { id: 'friend1', pvp: 1, title: 'ลงสนามกับเพื่อน', desc: 'เล่น PvP สดกับเพื่อนให้จบ 1 เกม', goal: 1, reward: 2, stat: 'friendBattles' },
+  { id: 'friendWin1', pvp: 1, title: 'ผู้ชนะในสนามมิตรภาพ', desc: 'ชนะการต่อสู้ PvP สดกับเพื่อน 1 ครั้ง', goal: 1, reward: 3, stat: 'friendWins' },
+  { id: 'quest1', cat: 'mode', title: '🗺 ออกล่าตามด่าน', desc: 'เล่นโหมดด่านล่าให้จบ 1 ครั้ง (ไม่รวมการยอมแพ้)', goal: 1, reward: 2, stat: 'questRuns' },
+  { id: 'questWin1', cat: 'mode', title: '🗺 พิชิตด่านล่า', desc: 'ชนะในโหมดด่านล่า 1 ครั้ง (ด่านไหนก็ได้ รวมเล่นซ้ำ)', goal: 1, reward: 3, stat: 'questWins' },
+  { id: 'cnd1', cat: 'mode', title: '🎯 รับมือเงื่อนไขพิเศษ', desc: 'เล่นโหมดท้าทายให้จบ 1 ครั้ง (ไม่รวมการยอมแพ้)', goal: 1, reward: 2, stat: 'cndRuns' },
+  { id: 'cndWin1', cat: 'mode', title: '🎯 ผ่านโหมดท้าทาย', desc: 'ชนะในโหมดท้าทาย 1 ครั้ง', goal: 1, reward: 3, stat: 'cndWins' },
+  { id: 'raid1', cat: 'mode', title: '🐲 ลงเรดบอส', desc: 'เล่นเรดบอสให้จบ 1 รอบ (ต้องทำดาเมจใส่บอส)', goal: 1, reward: 3, stat: 'raidRuns' },
+  { id: 'combo1', cat: 'combo', title: '🔗 ปลุกพลังคอมโบ', desc: 'ลงยูนิตจนคอมโบเผ่า/ธาตุทำงานหรืออัปเกรดขึ้น 1 ครั้ง', goal: 1, reward: 2, stat: 'combos' },
+  { id: 'combo3', cat: 'combo', title: '🔗 นักจัดทัพคอมโบ', desc: 'ลงยูนิตจนคอมโบเผ่า/ธาตุทำงานหรืออัปเกรดขึ้น 3 ครั้ง', goal: 3, reward: 3, stat: 'combos' },
+  { id: 'elF', cat: 'element', title: '🔥 สายไฟ', desc: 'ลงยูนิตธาตุไฟ 3 ใบ', goal: 3, reward: 2, stat: 'elF' },
+  { id: 'elW', cat: 'element', title: '💧 สายน้ำ', desc: 'ลงยูนิตธาตุน้ำ 3 ใบ', goal: 3, reward: 2, stat: 'elW' },
+  { id: 'elT', cat: 'element', title: '⚡ สายฟ้า', desc: 'ลงยูนิตธาตุสายฟ้า 3 ใบ', goal: 3, reward: 2, stat: 'elT' },
+  { id: 'elI', cat: 'element', title: '❄ สายน้ำแข็ง', desc: 'ลงยูนิตธาตุน้ำแข็ง 3 ใบ', goal: 3, reward: 2, stat: 'elI' },
+  { id: 'elD', cat: 'element', title: '🐉 สายมังกร', desc: 'ลงยูนิตธาตุมังกร 2 ใบ', goal: 2, reward: 3, stat: 'elD' },
+  { id: 'elP', cat: 'element', title: '☠ สายพิษ', desc: 'ลงยูนิตสถานะพิษ 3 ใบ', goal: 3, reward: 2, stat: 'elP' },
+  { id: 'tyED', cat: 'tribe', title: '☄ ราชามังกรเก่าแก่', desc: 'ลงยูนิตเผ่า Elder Dragon 2 ใบ', goal: 2, reward: 3, stat: 'tyED' },
+  { id: 'tyFlW', cat: 'tribe', title: '🦅 ฝูงวายเวิร์นบิน', desc: 'ลงยูนิตเผ่า Flying Wyvern 2 ใบ', goal: 2, reward: 2, stat: 'tyFlW' },
+  { id: 'tyFgW', cat: 'tribe', title: '🦷 เขี้ยวไวเวิร์น', desc: 'ลงยูนิตเผ่า Fanged Wyvern 2 ใบ', goal: 2, reward: 2, stat: 'tyFgW' },
+  { id: 'tyBrW', cat: 'tribe', title: '🛡 พลังดิบบรูท', desc: 'ลงยูนิตเผ่า Brute Wyvern 2 ใบ', goal: 2, reward: 2, stat: 'tyBrW' },
+  { id: 'tyBird', cat: 'tribe', title: '🐦 จอมปีกนก', desc: 'ลงยูนิตเผ่า Bird Wyvern 2 ใบ', goal: 2, reward: 2, stat: 'tyBird' },
+  { id: 'tyFgB', cat: 'tribe', title: '🐺 ฝูงเขี้ยวสัตว์ป่า', desc: 'ลงยูนิตเผ่า Fanged Beast 2 ใบ', goal: 2, reward: 2, stat: 'tyFgB' },
+  { id: 'tyLev', cat: 'tribe', title: '🌊 เจ้าสมุทร', desc: 'ลงยูนิตเผ่า Leviathan 2 ใบ', goal: 2, reward: 3, stat: 'tyLev' }
 ];
+const DAILY_CATS = ['play', 'element', 'tribe', 'mode', 'combo'];
+const DAILY_STAT_EL = { f: 'elF', w: 'elW', t: 'elT', i: 'elI', d: 'elD', p: 'elP' };
+function dailyToday() {                                                      // ชุดภารกิจของวันนี้: หลัก 2 ใบ + เสริมหมวดละ 1 ใบ (สุ่มตามวันที่ ทุกเครื่องได้ชุดเดียวกัน) + PvP บางวัน
+  const rng = seededRng('mhdaily:' + (S.daily && S.daily.date || localDayKey()));
+  const out = DAILY_MISSIONS.filter(m => m.core);
+  const cats = DAILY_CATS.slice(), order = [];
+  while (cats.length) order.push(cats.splice(Math.floor(rng() * cats.length), 1)[0]);
+  order.slice(0, Math.max(0, +CONFIG.daily.extra || 0)).forEach(cat => {
+    const pool = DAILY_MISSIONS.filter(m => m.cat === cat);
+    if (pool.length) out.push(pool[Math.floor(rng() * pool.length)]);
+  });
+  const pv = DAILY_MISSIONS.filter(m => m.pvp);
+  if (pv.length && rng() < (CONFIG.daily.pvpChance || 0)) out.push(pv[Math.floor(rng() * pv.length)]);
+  return out;
+}
+function comboScore() {                                                       // ผลรวมระดับคอมโบเผ่า+ธาตุของผู้เล่นตอนนี้ (ใช้ตรวจว่าการลงการ์ดทำให้คอมโบเกิด/อัปเกรดไหม)
+  let n = 0;
+  try { Object.keys(CT).forEach(k => { n += tyTier(0, k) || 0; }); Object.keys(CE).forEach(e => { n += elTier(0, e) || 0; }); } catch (e) {}
+  return n;
+}
 function localDayKey() {
   const d = new Date();
   return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
@@ -519,19 +565,25 @@ function recordDailyBattle(result, g) {
     S.daily.wins++;
     if (g && g._mxLv === 'hard' && !g._mxQuest) S.daily.hardWins++;
   }
+  if (g && !g._mxLivePvP) {                                  // ภารกิจตามโหมด: ด่านล่า / ท้าทาย / ชนะ AI ปานกลาง-ยาก
+    const inc = k => { S.daily[k] = (S.daily[k] || 0) + 1; };
+    if (g._mxQuest) { inc('questRuns'); if (result === 'win') inc('questWins'); }
+    else if (g._mxCnd) { inc('cndRuns'); if (result === 'win') inc('cndWins'); }
+    else if (result === 'win' && !g._mxSbx && !g._mxEndless && (g._mxLv === 'normal' || g._mxLv === 'hard')) inc('midWins');
+  }
   save();
   if (UI.page === 'daily') renderView(true);
 }
 function dailyHTML() {
   ensureDaily();
   const d = S.daily;
-  const rows = DAILY_MISSIONS.map(m => {
+  const rows = dailyToday().map(m => {
     const n = Math.min(d[m.stat] || 0, m.goal), done = n >= m.goal, claimed = !!d.claimed[m.id];
     return `<div class="mx-daily-item"><div class="mx-daily-top"><b>${done ? '✅' : '🎯'} ${m.title}</b><strong>🎫 ${m.reward}</strong></div><p>${m.desc}</p><div class="mx-bar"><i style="width:${n/m.goal*100}%"></i></div><div class="mx-daily-foot"><small>${n}/${m.goal} ${claimed ? '· รับรางวัลแล้ว' : ''}</small><button class="mx-btn ${done && !claimed ? '' : 'alt'}" data-act="claimdaily" data-id="${m.id}" ${!done || claimed ? 'disabled' : ''}>${claimed ? 'รับแล้ว' : 'รับตั๋ว'}</button></div></div>`;
   }).join('');
   return `<div class="mx-page-h"><h2>🎁 ล็อกอิน & ภารกิจรายวัน</h2></div>
     <section class="mx-panel"><h3>🌅 รางวัลล็อกอินประจำวัน</h3><div class="mx-daily-login"><span>🎫</span><div><b>รับตั๋วสุ่ม 1 ใบแล้ววันนี้</b><small>กลับมาอีกครั้งหลังเปลี่ยนวันเพื่อรับรางวัลใหม่</small></div><strong>✔ รับแล้ว</strong></div></section>
-    <section class="mx-panel"><h3>📜 ภารกิจรายวัน</h3><p class="mx-dim-t">ภารกิจและความคืบหน้าจะรีเซ็ตทุกวันตามวันที่ในเครื่อง</p>${rows}</section>`;
+    <section class="mx-panel"><h3>📜 ภารกิจรายวัน</h3><p class="mx-dim-t">ภารกิจและความคืบหน้าจะรีเซ็ตทุกวันตามวันที่ในเครื่อง · ภารกิจเสริมสุ่มหมุนเวียนทุกวัน (ธาตุ · เผ่า · โหมดต่างๆ · คอมโบ)</p>${rows}</section>`;
 }
 function claimDaily(id) {
   ensureDaily();
@@ -659,26 +711,26 @@ function autoBuildHTML() {
    first = รางวัลผ่านด่านครั้งแรก (gems/tickets/gold/card) · win/lose = รางวัลเมื่อเล่นซ้ำ
    ===================================================================== */
 const QUESTS = [
-  { id: 1, stars: 1, icon: '🌲', name: 'บุกป่าเริ่มต้น', en: 'Ancient Forest', boss: 'anj', bossAtk: .85, bossHp: 1.35, field: 'for', ai: 'easy', hp: 500,
+  { id: 1, stars: 1, icon: '🌲', name: 'บุกป่าเริ่มต้น', en: 'Ancient Forest', boss: 'anj', bossAtk: .85, bossHp: 1.35, field: 'for', ai: 'easy', hp: hunterCap(),
     desc: 'ป่าหนาทึบที่นักล่ามือใหม่ทุกคนต้องผ่าน — Anjanath บุกมากลางสนามตั้งแต่ต้นเกม',
     deck: 'apt:3,jag:3,ves:2,bnh:2,kon:2,alt:2,gaj:2,bul:3,gjag:3,kulu:3,gizu:2,ggi:1,pao:1,bar:1,pot:3,fb:2,dpow:2,sbb:2,mpot:1',
-    first: { gems: 300, tickets: 2 }, win: { gold: 120, gems: 40 }, lose: { gold: 30, gems: 10 } },
-  { id: 2, stars: 2, icon: '☠', name: 'หนองน้ำพิษ', en: 'Poison Swamp', boss: 'puk', bossAtk: .95, bossHp: 1.5, field: 'ffr', ai: 'normal', hp: 500,
+    first: { gems: 300, tickets: 2 }, win: { gold: 200, gems: 70 }, lose: { gold: 30, gems: 10 } },
+  { id: 2, stars: 2, icon: '☠', name: 'หนองน้ำพิษ', en: 'Poison Swamp', boss: 'puk', bossAtk: .95, bossHp: 1.5, field: 'ffr', ai: 'normal', hp: hunterCap(),
     desc: 'หนองน้ำชื้นแฉะที่เต็มไปด้วยพิษ — Pukei-Pukei และฝูงสัตว์พิษรอคุณอยู่',
     deck: 'iop:3,ves:2,gen:2,bnh:2,zam:2,puk:2,nsp:2,ggi:2,som:2,rlu:2,tet:2,odo:1,tgx:1,bul:2,gjag:3,pot:2,fb:3,sbb:3,dpow:1,mpot:1',
-    first: { gems: 500 }, win: { gold: 250, gems: 80 }, lose: { gold: 50, gems: 15 } },
-  { id: 3, stars: 3, icon: '❄', name: 'ทุ่งน้ำแข็งยะเยือก', en: 'Hoarfrost Reach', boss: 'vkh', bossAtk: .8, bossHp: 1.05, field: 'hfr', ai: 'normal', hp: 500,
+    first: { gems: 500 }, win: { gold: 400, gems: 130 }, lose: { gold: 50, gems: 15 } },
+  { id: 3, stars: 3, icon: '❄', name: 'ทุ่งน้ำแข็งยะเยือก', en: 'Hoarfrost Reach', boss: 'vkh', bossAtk: .8, bossHp: 1.05, field: 'hfr', ai: 'normal', hp: hunterCap(),
     desc: 'ทุ่งหิมะที่เย็นยะเยือก — Velkhana ราชินีน้ำแข็งครองสนามนี้',
     deck: 'apt:2,kon:2,gaj:2,bul:2,gjag:2,gizu:2,pao:2,nsp:2,rlu:2,tet:2,gos:3,gam:2,miz:2,nar:1,tgx:1,odo:1,pot:3,mpot:2,fb:2,apow:1,dpow:1,sbb:1',
-    first: { gems: 800, tickets: 5 }, win: { gold: 400, gems: 120 }, lose: { gold: 80, gems: 20 } },
-  { id: 4, stars: 4, icon: '🌋', name: 'ภูเขาไฟเดือด', en: 'Lava Caverns', boss: 'teo', bossAtk: .85, bossHp: 1.15, field: 'lvc', ai: 'normal', hp: 500,
+    first: { gems: 800, tickets: 5 }, win: { gold: 650, gems: 200 }, lose: { gold: 80, gems: 20 } },
+  { id: 4, stars: 4, icon: '🌋', name: 'ภูเขาไฟเดือด', en: 'Lava Caverns', boss: 'teo', bossAtk: .85, bossHp: 1.15, field: 'lvc', ai: 'normal', hp: hunterCap(),
     desc: 'ลาวาไหลทะลักทั่วถ้ำ — Teostra จอมเพลิงรอเผาทุกอย่างให้มอด',
     deck: 'anj:3,rtn:2,rat:3,gla:2,bas:2,ser:1,bzl:1,odo:1,tgx:1,lun:1,bul:2,jag:2,kon:2,apt:2,zam:2,gjag:3,pot:2,mpot:3,fb:2,dpow:2,sbb:1',
-    first: { gems: 1000 }, win: { gold: 600, gems: 180 }, lose: { gold: 100, gems: 30 } },
-  { id: 5, stars: 5, icon: '☄', name: 'เขตแดนหายนะ', en: "Elder's Recess", boss: 'fat', bossAtk: .8, bossHp: .9, field: 'elr', ai: 'hard', hp: 500,
+    first: { gems: 1000 }, win: { gold: 1000, gems: 300, tickets: 1 }, lose: { gold: 100, gems: 30 } },
+  { id: 5, stars: 5, icon: '☄', name: 'เขตแดนหายนะ', en: "Elder's Recess", boss: 'fat', bossAtk: .8, bossHp: .9, field: 'elr', ai: 'hard', hp: hunterCap(),
     desc: 'ดินแดนที่ราชามังกรเก่าแก่ครอบครอง — Fatalis จอมหายนะตื่นขึ้นแล้ว',
     deck: 'rat:3,gla:2,bzl:2,gos:2,gam:2,miz:2,tgx:2,odo:2,ser:2,nar:2,lun:1,teo:1,kir:1,ner:1,kus:1,bul:2,gjag:2,mpot:3,dpow:2,apow:2,sbb:2,wst:1',
-    first: { gems: 2000, tickets: 10 }, win: { gold: 900, gems: 250 }, lose: { gold: 150, gems: 40 } }
+    first: { gems: 2000, tickets: 10 }, win: { gold: 1500, gems: 450, tickets: 2 }, lose: { gold: 150, gems: 40 } }
 ];
 const AI_LV_NAME = { easy: 'ง่าย', normal: 'ปานกลาง', hard: 'ยาก' };
 const questCleared = id => !!(S.quests && S.quests.cleared && S.quests.cleared[id]);
@@ -727,7 +779,7 @@ function questDetailHTML(id) {
       </div></div>
     <div class="mx-qfx"><b>🌍 Field Effect: ${esc(f.n)}</b><p>${esc(f.d || '')}</p><small>มีผลตั้งแต่เริ่มเกม (วางสถานที่ใบใหม่ทับได้ตามกติกา)</small></div>
     <div class="mx-qrw"><b>🎁 รางวัลผ่านด่านครั้งแรก</b> ${claimed ? '<span class="ok">✔ รับแล้ว</span>' : ''}<div>${questFirstHTML(q)}</div>
-      <small>เล่นซ้ำ: ชนะ 🪙${q.win.gold} 💎${q.win.gems} · แพ้ 🪙${q.lose.gold} 💎${q.lose.gems}</small>
+      <small>เล่นซ้ำ: ชนะ 🪙${q.win.gold} 💎${q.win.gems}${q.win.tickets ? ' 🎫' + q.win.tickets : ''} · แพ้ 🪙${q.lose.gold} 💎${q.lose.gems}</small>
       <small>🔄 โบนัสประจำรอบ: ชนะครั้งแรกของทุกรอบ 12 ชม. รับซ้ำได้ → ${questFirstHTML({ first: cycBonus(q.first) })} ${S.cyc.quest[q.id] ? '<span class="ok">✔ รอบนี้รับแล้ว</span>' : '<b>🎁 รอบนี้ยังรับได้</b>'}</small>${cdHTML('รางวัลผ่านด่านรีเซ็ตใน')}</div>
     ${presetBarHTML('quest:' + q.id)}
     <div class="mx-row"><button class="mx-btn alt" data-act="modeQuest">‹ กลับ</button><button class="mx-btn" data-act="questStart" data-id="${q.id}">⚔ ออกล่า!</button></div>`;
@@ -788,7 +840,7 @@ function showQuestReward(res, g) {
       const b = cycBonus(st.first); r.gems += b.gems; r.tickets += b.tickets; r.gold += b.gold;
       if (!S.quests.cleared[st.id]) S.quests.cleared[st.id] = Date.now();
     } else {
-      r.gold += st.win.gold; r.gems += st.win.gems;
+      r.gold += st.win.gold; r.gems += st.win.gems; r.tickets += st.win.tickets || 0;
       if (!S.quests.cleared[st.id]) S.quests.cleared[st.id] = Date.now();
     }
   } else if (res === 'lose') { r.gold += st.lose.gold; r.gems += st.lose.gems; }
@@ -1586,7 +1638,7 @@ function sbxTool(t, v) {
   if (t === 'cost') { P.cost = Math.max(P.cost, 10); rr(); toast('💎 เติม Cost เป็น 10'); }
   else if (t === 'ap') { g.ap = Math.max(g.ap, 9); rr(); toast('⚡ AP = 9'); }
   else if (t === 'ready') { window.units(0).forEach(u => { u.at = 0; u.mv = 0; u.skip = 0; u.stun = 0; }); g.noAtk = false; rr(); toast('🔄 ยูนิตทุกตัวพร้อมโจมตี/ย้ายใหม่'); }
-  else if (t === 'heal') { window.units(0).concat(window.units(1)).forEach(u => { u.hp = u.mh; }); P.hp = 500; if (!g.raid) g.p[1].hp = 500; rr(); toast('❤ ฮีลทั้งหมดแล้ว'); }
+  else if (t === 'heal') { window.units(0).concat(window.units(1)).forEach(u => { u.hp = u.mh; }); P.hp = (P.mhp || 500); if (!g.raid) g.p[1].hp = (g.p[1].mhp || 500); rr(); toast('❤ ฮีลทั้งหมดแล้ว'); }
   else if (t === 'draw') {
     if (P.hand.length >= 12) { toast('มือเต็ม (12 ใบ)'); return; }
     P.hand.push(v); try { window.fxq.push({ t: 'd' }); } catch (e) {} rr();
@@ -1623,7 +1675,7 @@ function sbxInit() {
         const g = curG();
         if (g && g._mxSbx && g.p && g.p[pi] && g.p[pi].hp - d <= 0) {
           const r = dp.call(this, pi, Math.max(0, g.p[pi].hp - 1));
-          g.p[pi].hp = 500; try { window.fl(pi, -1, '♻ HP รีเซ็ต', 'g pop'); } catch (e) {}
+          g.p[pi].hp = (g.p[pi].mhp || 500); try { window.fl(pi, -1, '♻ HP รีเซ็ต', 'g pop'); } catch (e) {}
           return r;
         }
         return dp.apply(this, arguments);
@@ -2159,6 +2211,7 @@ async function raidFinish(res, g) {                         // สรุปผ�
   { const tot = raidScore(g), sum = R.phaseDmg[0] + R.phaseDmg[1] + R.phaseDmg[2]; if (tot > sum) R.phaseDmg[raidPhase(g.p[0].tn)] += tot - sum; R.total = tot; }
   const sc = Math.round(R.total), reached = R.completed ? c.turns : Math.min(c.turns, g.p[0].tn);
   const cy = raidCyc(c), fm = raidFeaturedId() === c.id ? (CONFIG.cycle.raidFeaturedMul || 1) : 1;
+  if (sc > 0) { try { bumpDaily('raidRuns'); } catch (e) {} }   // ภารกิจรายวัน: ลงเรดบอส
   cy.runs++; cy.score = CONFIG.cycle.raidStack === false ? Math.max(cy.score, sc) : cy.score + sc;   // คะแนนทุกตาในรอบ 12 ชม. ทบกันต่อเนื่อง
   const total = Math.round(cy.score), rec = total > (r.best || 0);
   r.single = Math.max(r.single || 0, sc);
@@ -2856,13 +2909,13 @@ function endlessLoad() {
   ENDLESS.active = true; ENDLESS.phase = r.phase || 'battle'; ENDLESS.wave = Math.max(1, +r.wave || 1);
   ENDLESS.deck = r.deck.slice(); ENDLESS.buffs = Array.isArray(r.buffs) ? r.buffs.slice() : [];
   ENDLESS.choices = Array.isArray(r.choices) ? r.choices.slice() : [];
-  ENDLESS.state = r.state || null; ENDLESS.hp = Number.isFinite(+r.hp) ? +r.hp : 500; ENDLESS.archetype = r.archetype || '';
+  ENDLESS.state = r.state || null; ENDLESS.hp = Number.isFinite(+r.hp) ? +r.hp : hunterCap(); ENDLESS.archetype = r.archetype || '';
   return true;
 }
 function endlessClear() {
   try { localStorage.removeItem(ENDLESS_KEYS.run); } catch (e) {}
   ENDLESS.active = false; ENDLESS.phase = 'idle'; ENDLESS.wave = 1;
-  ENDLESS.deck = []; ENDLESS.buffs = []; ENDLESS.choices = []; ENDLESS.state = null; ENDLESS.hp = 500; ENDLESS.archetype = '';
+  ENDLESS.deck = []; ENDLESS.buffs = []; ENDLESS.choices = []; ENDLESS.state = null; ENDLESS.hp = hunterCap(); ENDLESS.archetype = '';
 }
 // ออกจากโหมดโดยเก็บไฟล์เซฟไว้ แต่ห้ามให้เด็ค/สถานะ Endless ไหลไปยังโหมดอื่น
 function endlessSuspend() {
@@ -2900,7 +2953,7 @@ function endlessCardPool() {
 }
 function endlessStart(archetype) {
   if (!ENDLESS_ARCHETYPES[archetype]) return;
-  endlessClear(); ENDLESS.active = true; ENDLESS.phase = 'battle'; ENDLESS.wave = 1; ENDLESS.hp = 500;
+  endlessClear(); ENDLESS.active = true; ENDLESS.phase = 'battle'; ENDLESS.wave = 1; ENDLESS.hp = hunterCap();
   ENDLESS.archetype = archetype;
   const src = ENDLESS_ARCHETYPES[archetype].filter(k => CARDS[k]);
   ENDLESS.deck = endlessShuffle(src).slice(0, 18);
@@ -2925,7 +2978,7 @@ function endlessStartBattle() {
     try { window.startGame(); } finally { ENDLESS_STARTING = false; }
     const g = curG();
     if (!g || !g.p) throw new Error('game state missing');
-    g._mxEndless = 1; g._mxLv = 'normal'; g._mxDone = false; g.p[0].hp = Math.min(500, Math.max(0, ENDLESS.hp || 500));
+    g._mxEndless = 1; g._mxLv = 'normal'; g._mxDone = false; g.p[0].hp = Math.min(hunterCap(), Math.max(0, ENDLESS.hp || hunterCap()));
     if (ENDLESS.wave > 1 && (ENDLESS.wave - 1) % 5 === 0) {
       g.p[1].hp = 650 + Math.floor(ENDLESS.wave / 5) * 75;
       const bossKey = (Math.floor(ENDLESS.wave / 5) % 2) ? 'fat' : 'ala';
@@ -2992,7 +3045,7 @@ function endlessChooseReward(i) {
   const c = ENDLESS.choices[i]; if (!c) return;
   if (c.type === 'card' && c.key && CARDS[c.key]) ENDLESS.deck.push(c.key);
   else if (c.type === 'buff' && c.id) { if (!ENDLESS.buffs.includes(c.id)) ENDLESS.buffs.push(c.id); }
-  else if (c.type === 'heal') { ENDLESS.hp=Math.min(500,(ENDLESS.hp||500)+100); const g=curG(); if(g&&g.p) g.p[0].hp=ENDLESS.hp; }
+  else if (c.type === 'heal') { ENDLESS.hp=Math.min(hunterCap(),(ENDLESS.hp||hunterCap())+100); const g=curG(); if(g&&g.p) g.p[0].hp=ENDLESS.hp; }
   ENDLESS.choices = []; endlessSave(); endlessAfterReward();
 }
 function endlessShowCampfire() {
@@ -3000,12 +3053,12 @@ function endlessShowCampfire() {
   const deck = ENDLESS.deck;
   openModal(`<div class="mx-mh"><h3>🔥 จุดพักแรม · ก่อนชั้น ${ENDLESS.wave + 1}</h3></div>
     <p class="mx-desc">เลือกพัก 1 อย่างก่อนออกล่าต่อ</p>
-    <button class="mx-mode" data-act="endlessCampHeal"><b>❤️</b><span><strong>พักฟื้น</strong><small>ฟื้นฟู HP ผู้เล่น 150 หน่วย (ไม่เกิน 500)</small></span></button>
+    <button class="mx-mode" data-act="endlessCampHeal"><b>❤️</b><span><strong>พักฟื้น</strong><small>ฟื้นฟู HP ผู้เล่น 150 หน่วย (ไม่เกินเลือดสูงสุด)</small></span></button>
     <div class="mx-desc"><b>หรือถอดการ์ด 1 ใบออกจากเด็คชั่วคราว</b></div>
     <div class="mx-camp-deck">${deck.map((k,i)=>`<button class="mx-mode" data-act="endlessRemove" data-i="${i}"><b>🃏</b><span><strong>${esc(CARDS[k]?.n || k)}</strong><small>ถอดใบนี้ออกจากเด็ค</small></span></button>`).join('')}</div>`);
 }
 function endlessCampfireHeal() {
-  ENDLESS.hp=Math.min(500,(ENDLESS.hp||500)+150); const g=curG(); if(g&&g.p) g.p[0].hp=ENDLESS.hp;
+  ENDLESS.hp=Math.min(hunterCap(),(ENDLESS.hp||hunterCap())+150); const g=curG(); if(g&&g.p) g.p[0].hp=ENDLESS.hp;
   ENDLESS.phase='battle'; ENDLESS.wave++; endlessSave(); endlessStartBattle();
 }
 function endlessRemoveCard(i) {
@@ -3167,6 +3220,7 @@ function liveRoomRef(id) { return AUTH.fs.doc(AUTH.db,'matches',id); }
 function liveTransform(state, flip) {
   const x=JSON.parse(JSON.stringify(state));
   if(flip){const p=x.p[0];x.p[0]=x.p[1];x.p[1]=p;x.cur=1-(x.cur||0);}
+  if(!flip)return x;   // host: สถานะหลักอยู่ในมุมมองของ host อยู่แล้ว — ห้ามพลิกเจ้าของยูนิต (o) โดยไม่สลับฝั่ง ไม่งั้นยูนิตกับแถวไม่ตรงกัน
   const walk=v=>{if(!v||typeof v!=='object')return;if(Array.isArray(v)){v.forEach(walk);return;}Object.keys(v).forEach(k=>{if(k==='o'&&(v[k]===0||v[k]===1))v[k]=1-v[k];else walk(v[k]);});};
   walk(x); return x;
 }
@@ -3192,11 +3246,26 @@ function subscribeLiveRoom(id) {
     if(d.status==='cancelled' && LIVE.active){toast('ห้องต่อสู้ถูกยกเลิก');cleanupLive(false);API.show();}
   },e=>{console.warn('[LIVE] room listener',e);toast('เชื่อมต่อห้องต่อสู้ไม่ได้: '+authErrorText(e));});
 }
+function liveSanitize(g) {                                   // สถานะที่รับมาอาจถูกส่งกลางอนิเมชันของอีกฝั่ง: ล้างล็อก/ธงอนิเมชัน + กันค่าผิดปกติ
+  g.eng = 0;
+  (g.p || []).forEach(P => {
+    P.hp = Math.max(0, Math.round(Number(P.hp) || 0));
+    (P.b || []).forEach((u, i) => {
+      if (!u) return;
+      if (u.eng && typeof u.eng === 'object') u.eng = 0;     // ธงเอฟเฟกต์กลืนกิน (มีวงอ้างอิงกลับ G) ของอีกฝั่งที่ยังเล่นไม่จบ
+      if (u.engd && typeof u.engd === 'object') u.engd = 0;
+      u.hp = Math.max(0, Number(u.hp) || 0);
+      if (u.hp <= 0) P.b[i] = null;                           // ยูนิต HP หมดแล้วต้องไม่ค้างบนสนาม
+    });
+  });
+  try { window.TGX_LOCK = 0; if (typeof window.tgxFxClear === 'function') window.tgxFxClear(); } catch (e) {}   // ล็อกจากอนิเมชันเก่าที่ถูกแทนที่ด้วยสถานะใหม่จะไม่มีวันปลดเอง
+}
 function applyLiveSnapshot(d) {
   if(!d.state)return;
   LIVE.active=true; LIVE.applying=true; LIVE.lastRev=+d.rev||0;
   try {
     const g=liveLocalState(d.state); g._openingDeal=false; g._openingDealShown=[];
+    liveSanitize(g);
     g._mxLv='friend'; g._mxLivePvP=true; g._mxFriend=LIVE.role==='guest'?(d.hostName||'เพื่อน'):(d.guestName||'เพื่อน');
     if(g.over)g._mxDone=false;
     const pending=[];
@@ -3208,6 +3277,10 @@ function applyLiveSnapshot(d) {
     window.G=g; window.sel=null; window.busy=false; window.fxq=[];
     pending.forEach(ev=>{
       if(ev.t==='attack'&&Number.isInteger(ev.s)&&ev.s>=0)window.fxq.push({t:'b',o:ev.o?1:0,s:ev.s,dx:Number(ev.dx)||0});
+      else if(ev.t==='play'&&Number.isInteger(ev.s)&&ev.s>=0&&ev.key&&CARDS[ev.key]){   // อีกฝั่งลงยูนิต: เล่นอนิเมชันบินจากมือศัตรูลงช่อง (เหมือนบอทลงการ์ด)
+        const eb=document.getElementById('eb'),r=eb?eb.getBoundingClientRect():null;
+        if(r)window.fxq.push({t:'p',key:ev.key,k:'m',o:ev.o?1:0,s:ev.s,src:null,rect:{left:r.left+r.width/2-38,top:r.top,width:76,height:128},tgt:null});
+      }
       else if(ev.t==='item'&&Number.isInteger(ev.s)&&ev.s>=0){
         const el=document.querySelector('.slot[data-o="'+(ev.o?1:0)+'"][data-s="'+ev.s+'"]');
         if(ev.kind==='sbb'&&el){const r=el.getBoundingClientRect();window.fxq.push({t:'boom',o:ev.o?1:0,rect:{left:r.left,top:r.top,width:r.width,height:r.height}})}
@@ -3290,6 +3363,7 @@ function installLiveActionEventHooks() {
       const g=curG(),key=g&&g.p&&g.p[p]&&g.p[p].hand[i],targetSide=target&&target.o,targetSlot=target&&typeof window.slotOf==='function'?window.slotOf(target):-1;
       const ok=oldPlay.apply(this,arguments);
       if(ok&&p===0&&target&&targetSlot>=0&&(key==='sbb'||key==='fb'))recordLiveActionEvent({t:'item',kind:key,o:targetSide?1:0,s:targetSlot});
+      if(ok&&p===0&&key&&CARDS[key]&&CARDS[key].k==='m'&&g&&Number.isInteger(g.ls)&&g.ls>=0)recordLiveActionEvent({t:'play',key,o:0,s:g.ls});
       return ok;
     };
     wrapped.__liveActionEvents=1; window.playCard=wrapped;
@@ -3927,6 +4001,7 @@ function hookBattle() {
             const fix = k => aiAllowed(k, LV) ? k : ok[Math.floor(Math.random() * ok.length)];
             if (ok.length) { P.deck = P.deck.map(fix); P.hand = P.hand.map(fix); }
           }
+          { const H = hunterCap(); g.p.forEach(P => { P.mhp = H; P.hp = H; }); }   // เลือดบ้านทุกฝ่ายเท่ากัน (ผู้เล่น/ศัตรู/PvP สดทั้งสองฝั่ง)
           if (!ENDLESS.active) { if (QUEST) questSetup(g, QUEST); else if (RAID_ON) raidSetup(g); else { clearQuestBanner(); if (CND) cndSetup(g, CND); } }
           if (g._mxSbx) sbxSetup(g);
           if (typeof window.render === 'function') window.render();
@@ -3946,9 +4021,17 @@ function hookBattle() {
       const oldPlay = window.playCard;
       const wrappedPlay = function (p, i) {
         const g = curG(), key = g && g.p && g.p[p] && g.p[p].hand[i], c = key && CARDS[key];
+        let cb0 = -1; try { if (g && p === 0 && c && c.k === 'm') cb0 = comboScore(); } catch (e) {}
         const ok = oldPlay.apply(this, arguments);
         if (ok && p === 0 && g && !g.over && c && !g._mxEndless) {
-          if (c.k === 'm') bumpDaily('unitsPlayed');
+          if (c.k === 'm') {
+            bumpDaily('unitsPlayed');
+            try {                                            // ภารกิจ ธาตุ / เผ่า / คอมโบ
+              (elsOf(c) || []).forEach(e => { if (DAILY_STAT_EL[e]) bumpDaily(DAILY_STAT_EL[e]); });
+              if (c.ty) bumpDaily('ty' + c.ty);
+              if (cb0 >= 0 && comboScore() > cb0) bumpDaily('combos');
+            } catch (e) {}
+          }
           if (c.k === 'i' && !c.token) bumpDaily('itemsUsed');
         }
         return ok;
