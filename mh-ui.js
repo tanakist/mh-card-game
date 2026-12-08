@@ -2881,7 +2881,11 @@ function showRules(tab) { UI.rulesTab = +tab || 0; openModal(rulesHTML(), 'mx-ru
 */
 const ENDLESS_KEYS = { run: 'mh_endless_run_v1', best: 'mh_endless_best_floor_v1' };
 let ENDLESS_STARTING = false; // true เฉพาะจังหวะที่ Endless เป็นผู้สั่งเริ่ม/กู้คืนเกม
-const ENDLESS = { active: false, phase: 'idle', wave: 1, deck: [], buffs: [], choices: [], state: null, best: 0, archetype: '' };
+const ENDLESS = { active: false, phase: 'idle', wave: 1, deck: [], buffs: [], choices: [], state: null, best: 0, archetype: '', lastLoss: null };
+function endlessFixHp(g) {                                   // เซฟเก่า (ก่อนปรับเลือดบ้าน) ไม่มี mhp: ปรับสัดส่วนเป็นเลือดใหม่ ไม่งั้นเพดานยังค้างที่ 500
+  if (!g || !g.p) return; const cap = hunterCap();
+  g.p.forEach(P => { if (!P.mhp) { if (P.hp <= 500) P.hp = Math.round(Math.max(0, P.hp) * cap / 500); P.mhp = Math.max(cap, P.hp); } });
+}
 function endlessRead(key, fallback) {
   try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
 }
@@ -2897,7 +2901,7 @@ function endlessSave() {
       ENDLESS.state = JSON.parse(JSON.stringify(g)); ENDLESS.hp = g.p[0].hp;
     }
     localStorage.setItem(ENDLESS_KEYS.run, JSON.stringify({
-      version: 1, phase: ENDLESS.phase, wave: ENDLESS.wave, deck: ENDLESS.deck,
+      version: 1, hpv: 2, phase: ENDLESS.phase, wave: ENDLESS.wave, deck: ENDLESS.deck,
       buffs: ENDLESS.buffs, choices: ENDLESS.choices, state: ENDLESS.state, hp: ENDLESS.hp,
       archetype: ENDLESS.archetype, savedAt: Date.now()
     }));
@@ -2910,6 +2914,7 @@ function endlessLoad() {
   ENDLESS.deck = r.deck.slice(); ENDLESS.buffs = Array.isArray(r.buffs) ? r.buffs.slice() : [];
   ENDLESS.choices = Array.isArray(r.choices) ? r.choices.slice() : [];
   ENDLESS.state = r.state || null; ENDLESS.hp = Number.isFinite(+r.hp) ? +r.hp : hunterCap(); ENDLESS.archetype = r.archetype || '';
+  if (r.hpv !== 2) ENDLESS.hp = Math.min(hunterCap(), Math.round(Math.max(0, ENDLESS.hp) * hunterCap() / 500));   // เซฟรุ่นเก่า: เลือดเต็ม 500 -> เลือดเต็มใหม่
   return true;
 }
 function endlessClear() {
@@ -3008,7 +3013,7 @@ function endlessResume() {
       ENDLESS_STARTING = true;
       try { window.startGame(); } finally { ENDLESS_STARTING = false; }
       if (snapshot) window.G = JSON.parse(JSON.stringify(snapshot));
-      const g = curG(); if (g) { g._mxEndless = 1; g._mxDone = false; }
+      const g = curG(); if (g) { g._mxEndless = 1; g._mxDone = false; endlessFixHp(g); }
       sel = null; busy = false; TGX_LOCK = 0;
       if (typeof window.render === 'function') window.render();
       endlessSave();
@@ -3077,16 +3082,34 @@ function endlessFinishBattle(res, g) {
     ENDLESS.best = best;
     try { localStorage.setItem(ENDLESS_KEYS.best, JSON.stringify(best)); } catch(e) {}
     ENDLESS.phase='reward'; ENDLESS.state = null; ENDLESS.choices = endlessMakeChoices();
+    endlessOvLabel('▶ ไปต่อชั้นถัดไป');
     endlessSave(); API.show(); endlessShowRewardChoices();
   } else {
-    const lostWave = ENDLESS.wave;
+    const lostWave = ENDLESS.wave, lostArch = ENDLESS.archetype || 'attack';
     const best = Math.max(endlessBest(), lostWave - 1);
     try { localStorage.setItem(ENDLESS_KEYS.best, JSON.stringify(best)); } catch(e) {}
-    endlessClear(); API.show();
+    endlessClear(); ENDLESS.lastLoss = lostArch; endlessOvLabel('♾️ เริ่มรัน Endless ใหม่'); API.show();
     openModal(`<div class="mx-mh"><h3>💀 สิ้นสุดการล่า</h3></div>
       <p class="mx-desc">การล่าจบลงที่ชั้น ${lostWave} แล้ว สถิติสูงสุดของคุณคือชั้น ${best}</p>
-      <div class="mx-row"><button class="mx-btn" data-act="endlessStart" data-archetype="attack">เริ่มรันใหม่</button><button class="mx-btn alt" data-act="close">กลับล็อบบี้</button></div>`);
+      <div class="mx-row"><button class="mx-btn" data-act="endlessStart" data-archetype="${lostArch}">เริ่มรันใหม่</button><button class="mx-btn alt" data-act="close">กลับล็อบบี้</button></div>`);
   }
+}
+function endlessOvLabel(t) { try { const b = document.querySelector('#ov > button'); if (b) b.textContent = t; } catch (e) {} }
+function endlessOverlayContinue() {                          // ปุ่มบนหน้าจอจบเกมระหว่างเล่น Endless: เล่นต่อในโหมดเดิมเสมอ ไม่หลุดไปโหมดปกติ
+  const ov = document.getElementById('ov');
+  if (ENDLESS.active && ENDLESS.phase !== 'idle') {
+    if (ov) ov.style.display = 'none';
+    if (ENDLESS.phase === 'reward') { API.show(); endlessShowRewardChoices(); }
+    else if (ENDLESS.phase === 'campfire') { API.show(); endlessShowCampfire(); }
+    else endlessStartBattle();                               // ชั้นเดิมยังไม่จบ/กู้คืน -> เริ่มชั้นนี้ใหม่ต่อเนื่อง
+    return true;
+  }
+  if (ENDLESS.lastLoss) {                                    // แพ้แล้ว: เริ่มรันใหม่ด้วยชุดเริ่มต้นเดิมทันที
+    const a = ENDLESS.lastLoss; ENDLESS.lastLoss = null;
+    if (ov) ov.style.display = 'none';
+    endlessStart(a); return true;
+  }
+  return false;
 }
 function endlessAbandon() {
   endlessClear(); closeModal(); openModal(modeHTML()); toast('ลบรัน Endless Hunt ที่บันทึกไว้แล้ว');
@@ -4052,7 +4075,7 @@ function hookGame() {
       mk.__mhui = 1; window.mkDeck = mk;
       window.startGame = function () {
         calls = 0;
-        if (!ENDLESS_STARTING && ENDLESS.active) endlessSuspend();
+        if (!ENDLESS_STARTING) { ENDLESS.lastLoss = null; if (ENDLESS.active) endlessSuspend(); }   // เริ่มโหมดอื่นจากล็อบบี้ = พักรัน Endless (เซฟยังอยู่)
         return _sg.apply(this, arguments);
       };
     }
@@ -4065,6 +4088,11 @@ function hookGame() {
   /* (2) ปุ่มกลับล็อบบี้ในหน้าจอจบเกม (#ov) */
   try {
     const ov = document.getElementById('ov');
+    const ob = ov && ov.querySelector(':scope > button');
+    if (ob && !ob.__mxEndless) {                             // ปุ่ม "เล่นอีกครั้ง" เดิมเรียก startGame() ตรง ๆ -> Endless ถูกพักแล้วหลุดไปโหมดอื่น
+      ob.__mxEndless = 1; ob.removeAttribute('onclick');
+      ob.addEventListener('click', () => { if (endlessOverlayContinue()) return; window.startGame(); });
+    }
     if (ov && !document.getElementById('mx-backlobby')) {
       const b = document.createElement('button'); b.id = 'mx-backlobby'; b.textContent = '🏠 กลับล็อบบี้';
       b.style.cssText = 'margin-top:4px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf';
