@@ -3369,7 +3369,8 @@ function applyLiveSnapshot(d) {
     API.hide(); clearReward();
     if(g.over){const title=document.getElementById('ovt'),ov=document.getElementById('ov');if(title)title.textContent=g.p&&g.p[0]&&g.p[0].hp<=0?'พ่ายแพ้...':'ชัยชนะ! 🏆';if(ov)ov.style.display='flex';}
     if(typeof window.render==='function')window.render();
-    setTimeout(()=>{if(window.G!==g)return;after.slice(0,40).forEach(fn=>{try{fn()}catch(e){}})},40);   // เสียง/คลื่นเสียงเล่นหลังวาดช่องเสร็จ
+    setTimeout(()=>{if(window.G!==g)return;after.slice(0,40).forEach(fn=>{try{fn()}catch(e){}})},40);
+    setTimeout(()=>{if(window.G!==g||g.over||g.cur!==0)return;try{if(typeof window.mxLivePassives==='function')window.mxLivePassives()}catch(e){console.error('[LIVE] passives',e)}},700);   // พาสซีฟที่มีอนิเมชัน (Fatalis/Valstrax) ปล่อยบนเครื่องเจ้าของในเทิร์นตัวเอง   // เสียง/คลื่นเสียงเล่นหลังวาดช่องเสร็จ
     LIVE.lastSig=liveJson(g); if(g.over)setTimeout(()=>{LIVE.active=false;},5000);
   } catch(e){console.error('[LIVE] apply state',e);toast('โหลดสถานะเกมจากเพื่อนไม่สำเร็จ');}
   LIVE.applying=false;
