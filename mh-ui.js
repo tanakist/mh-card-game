@@ -4330,43 +4330,52 @@ function showReward(res, g) {
 }
 
 /* =====================================================================
-   โน้ตบุ๊ก/จอเตี้ย: ย่อหน้าจอต่อสู้ (#app) ให้พอดีความสูงจอ
-   - วัดความสูง "ตามธรรมชาติ" ของเนื้อหาที่ zoom 1 (ไม่ถูกบีบ) แล้วย่อด้วย CSS zoom ให้พอดีจอ
-   - ทำเฉพาะจอกว้าง (>= 700px) และเฉพาะตอนเนื้อหาสูงกว่าจอ · มือถือ/จอสูงพอ = ไม่แตะอะไร
+   โน้ตบุ๊ก/จอเตี้ย: ทำให้หน้าต่อสู้เห็นครบทั้งหมดโดยไม่ต้องเลื่อน
+   ช่องการ์ดขยายตาม "ความกว้าง" จอ (กว้างขึ้น = สูงขึ้น) จึงใช้วิธีจำกัดความกว้างของ #app แล้วหาค่ากว้างสุดที่ความสูงเนื้อหายังพอดีจอ
+   (ค้นหาแบบ binary search) · ถ้าแคบสุดแล้วยังสูงเกิน ค่อยย่อด้วย zoom เพิ่ม · ทำเฉพาะจอกว้าง >= 700px ตอนกำลังต่อสู้
    ===================================================================== */
 function installBattleFit() {
-  const PROPS = ['zoom', 'height', 'min-height', 'max-height', 'bottom', 'margin-left', 'margin-right'];
-  let active = false, lastK = 0, raf = 0;
-  const reset = app => { PROPS.forEach(p => app.style.removeProperty(p)); active = false; lastK = 0; };
+  const PROPS = ['zoom', 'height', 'min-height', 'max-height', 'bottom', 'margin-left', 'margin-right', 'width', 'max-width'];
+  const MINW = 300;
+  let active = false, lastW = 0, lastK = 1, raf = 0, st = null;
+  const reset = app => { PROPS.forEach(p => app.style.removeProperty(p)); active = false; lastW = 0; lastK = 1; };
+  const imp = (app, p, v) => app.style.setProperty(p, v, 'important');
   function fit() {
     raf = 0;
     const app = document.getElementById('app'); if (!app) return;
     let g = null; try { g = curG(); } catch (e) {}
     const inBattle = !!(g && g.p && !root.classList.contains('on'));
-    const vw = window.innerWidth, vh = window.innerHeight;
+    const vw = document.documentElement.clientWidth || window.innerWidth, vh = window.innerHeight;
     if (!inBattle || vw < 700) { if (active) reset(app); return; }
-    reset(app);                                                       // วัดที่ zoom 1 + ความสูงตามเนื้อหา
-    app.style.setProperty('height', 'max-content', 'important');
-    app.style.setProperty('min-height', '0', 'important');
-    app.style.setProperty('max-height', 'none', 'important');
-    app.style.setProperty('bottom', 'auto', 'important');
-    const H0 = app.getBoundingClientRect().height, avail = vh - 2;
-    if (!(H0 > avail)) { reset(app); return; }                        // พอดีอยู่แล้ว → ใช้เลย์เอาต์เดิม
-    let k = Math.max(0.45, avail / H0);
-    app.style.setProperty('zoom', k.toFixed(4), 'important');
-    app.style.setProperty('margin-left', 'auto', 'important'); app.style.setProperty('margin-right', 'auto', 'important');
-    for (let i = 0; i < 5; i++) {                                     // ตรวจซ้ำ: ขอบล่างต้องอยู่ในจอ
-      if (app.getBoundingClientRect().bottom <= vh - 1 || k <= 0.45) break;
-      k = Math.max(0.45, k * 0.95); app.style.setProperty('zoom', k.toFixed(4), 'important');
+    reset(app);
+    imp(app, 'height', 'max-content'); imp(app, 'min-height', '0'); imp(app, 'max-height', 'none'); imp(app, 'bottom', 'auto');
+    imp(app, 'margin-left', 'auto'); imp(app, 'margin-right', 'auto');
+    const avail = vh - 2;
+    const H = w => { imp(app, 'width', w + 'px'); imp(app, 'max-width', w + 'px'); return app.getBoundingClientRect().height; };
+    let hi = vw;
+    if (H(hi) <= avail) { reset(app); return; }                         // พอดีอยู่แล้ว → ใช้เลย์เอาต์เดิม
+    let lo = MINW, w, k = 1;
+    if (H(lo) <= avail) {                                               // หาความกว้างสูงสุดที่ความสูงยังพอดี
+      for (let i = 0; i < 9; i++) { const mid = Math.round((lo + hi) / 2); if (H(mid) <= avail) lo = mid; else hi = mid; }
+      w = lo;
+    } else {                                                            // แคบสุดแล้วยังสูงเกิน → ย่อด้วย zoom ต่อ
+      w = MINW; const h0 = H(w); k = Math.max(0.45, avail / h0);
+      imp(app, 'zoom', k.toFixed(4));
     }
-    active = true; lastK = k;
+    H(w);
+    for (let i = 0; i < 5; i++) {                                       // ตรวจซ้ำ: ขอบล่างต้องอยู่ในจอ
+      if (app.getBoundingClientRect().bottom <= vh - 1 || k <= 0.45) break;
+      if (k === 1 && w > MINW) { w = Math.max(MINW, w - 8); H(w); continue; }
+      k = Math.max(0.45, k * 0.96); imp(app, 'zoom', k.toFixed(4));
+    }
+    active = true; lastW = w; lastK = k;
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(fit); };
   window.addEventListener('resize', kick);
   document.addEventListener('fullscreenchange', kick);
   document.addEventListener('webkitfullscreenchange', kick);
-  setInterval(kick, 450);                                             // เนื้อหาเปลี่ยน (มือ/สถานที่/กล่องข้อมูล) → วัดใหม่
-  window.MHFit = { run: fit, state: () => ({ active, k: lastK }) };
+  setInterval(kick, 450);                                               // เนื้อหาเปลี่ยน (มือ/สถานที่/กล่องข้อมูล) → วัดใหม่
+  window.MHFit = { run: fit, state: () => ({ active, w: lastW, k: lastK }) };
 }
 
 function boot() {
