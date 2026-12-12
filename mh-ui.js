@@ -2983,8 +2983,11 @@ function endlessApplyBuffs(u) {
     if (b === 'hp15') { const add = Math.round(u.mh * .15); u.mh += add; u.hp += add; }
   });
 }
+function endlessClearModes() { CND = null; CHAL = null; QUEST = null; RAID_ON = false; }   // ล้างโหมดอื่นที่ค้างอยู่ก่อนเริ่ม/กู้คืน Endless
+function endlessScrubGame(g) { if (g) { g._mxCnd = 0; g._mxQuest = 0; g._mxRaid = 0; g._mxFriend = ''; } }   // เซฟเก่าที่เคยติดกติกาท้าทายมาก็ล้างออก
 function endlessStartBattle() {
   if (!ENDLESS.active) return;
+  endlessClearModes();
   ENDLESS.phase = 'battle'; ENDLESS.state = null; ENDLESS.choices = [];
   closeModal(); API.hide();
   try {
@@ -3016,14 +3019,15 @@ function endlessResume() {
   if (ENDLESS.phase === 'campfire') { API.show(); endlessShowCampfire(); return; }
   if (ENDLESS.phase === 'battle') {
     const gNow = curG();
-    if (gNow && gNow.p && !gNow.over && gNow._mxEndless) { API.hide(); endlessSave(); return; }
+    if (gNow && gNow.p && !gNow.over && gNow._mxEndless) { endlessClearModes(); endlessScrubGame(gNow); API.hide(); endlessSave(); return; }
     const snapshot = ENDLESS.state;
+    endlessClearModes();
     API.hide();
     try {
       ENDLESS_STARTING = true;
       try { window.startGame(); } finally { ENDLESS_STARTING = false; }
       if (snapshot) window.G = JSON.parse(JSON.stringify(snapshot));
-      const g = curG(); if (g) { g._mxEndless = 1; g._mxDone = false; endlessFixHp(g); }
+      const g = curG(); if (g) { g._mxEndless = 1; g._mxDone = false; endlessScrubGame(g); endlessFixHp(g); }
       sel = null; busy = false; TGX_LOCK = 0;
       if (typeof window.render === 'function') window.render();
       endlessSave();
@@ -4127,7 +4131,7 @@ function hookBattle() {
         const g = curG();
         if (g && g.p) {
           g._mxEndless = ENDLESS.active ? 1 : 0;
-          g._mxSbx = (SBX.on && SBX.armed) ? 1 : 0; g._mxLv = ENDLESS.active ? 'normal' : RAID_ON ? 'raid' : g._mxSbx ? (SBX.opp === 'dummy' ? 'easy' : 'normal') : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); g._mxCnd = CND ? CND.id : 0; g._mxDone = false; g._mxFriend = CHAL ? CHAL.name : ''; g._mxQuest = QUEST ? QUEST.id : 0; g._mxRaid = RAID_ON ? 1 : 0;
+          g._mxSbx = (SBX.on && SBX.armed) ? 1 : 0; g._mxLv = ENDLESS.active ? 'normal' : RAID_ON ? 'raid' : g._mxSbx ? (SBX.opp === 'dummy' ? 'easy' : 'normal') : QUEST ? QUEST.ai : CND ? CND.ai : (CHAL ? 'friend' : lastLevel); const _en = !!ENDLESS.active; g._mxCnd = (!_en && CND) ? CND.id : 0; g._mxDone = false; g._mxFriend = (!_en && CHAL) ? CHAL.name : ''; g._mxQuest = (!_en && QUEST) ? QUEST.id : 0; g._mxRaid = (!_en && RAID_ON) ? 1 : 0;   // Endless ไม่รับกติกาโหมดท้าทาย/ด่าน/เรด ที่ค้างจากโหมดก่อนหน้า
           /* เอายูนิตที่เกินระดับออกจากเด็ค/มือ AI แล้วแทนด้วยการ์ดที่ลงได้ (ขนาดเด็คเท่าเดิม ไม่ให้มือค้าง) — ไม่ทำกับเด็คเพื่อน */
           if (!CHAL && !QUEST && !RAID_ON && !g._mxSbx && !ENDLESS.active) {
             const LV = CND ? CND.ai : lastLevel, P = g.p[1], ok = P.deck.concat(P.hand).filter(k => aiAllowed(k, LV));
