@@ -6140,59 +6140,22 @@ function iceSnd(kind){
 })();
 
 /* =====================================================================
-   HP DROP INDICATOR: ยูนิตที่เลือดลดจะ "เห็นทันที" — ทุกอย่างแสดง "ในวงรีสีเทา HP" บนรูปการ์ดเลย
-   ในวงรีจะขึ้น  ♥ ค่าเดิม(ขีดฆ่า) › ค่าใหม่  (ตัวเลขใหม่ไล่ลงจากค่าเดิม) พร้อมวงรีกะพริบแดง นาน ~2.6 วิ แล้วกลับเป็น ♥ค่าปัจจุบัน
-   ถ้าตัวเลขยาวเกินวงรีจะย่อขนาดตัวอักษรให้พอดีอัตโนมัติ · อ่านจาก state ทุก render · ไม่แตะ logic ของเกม
+   HURT INDICATOR: ยูนิตที่ HP ไม่เต็ม -> ตัวเลข HP ในวงรีสีเทากลายเป็นสีแดง (ผู้เล่นเห็นทันทีว่าตัวไหนบาดเจ็บ)
+   HP เต็ม = สีปกติ · ฟื้นจนเต็มแล้วกลับเป็นสีปกติ · ใช้กับยูนิตทั้งสองฝั่ง · เป็นส่วนแสดงผลเท่านั้น
    ===================================================================== */
 (function(){
- var SEEN=new WeakMap(),EV=new WeakMap(),DUR=2600,TICK=650,loopT=0;
- try{var st=document.createElement('style');st.id='hp-drop-css';st.textContent=
-  '.slot .pr.hpd{border-radius:999px;white-space:nowrap;gap:.18em;animation:hpdFlash 1.5s ease-out var(--hpdo,0s) both}'
- +'.slot .pr.hpd .hpdw{display:inline-flex;align-items:center;gap:.18em}.slot .pr.hpd s{opacity:.78;font-weight:600;font-size:.88em;text-decoration-thickness:1.5px}'
- +'.slot .pr.hpd i{font-style:normal;color:#ffe08a;margin:0 .05em}.slot .pr.hpd b{font-weight:800}'
- +'@keyframes hpdFlash{0%{background:rgba(230,40,40,.92);color:#fff;box-shadow:0 0 10px 4px rgba(255,70,70,.95);transform:scale(1.18)}25%{transform:scale(1.08)}60%{background:rgba(230,40,40,.5);box-shadow:0 0 7px 2px rgba(255,70,70,.55);transform:scale(1)}100%{background:rgba(230,40,40,0);box-shadow:0 0 0 0 rgba(255,70,70,0);transform:scale(1)}}';
+ try{var st=document.createElement('style');st.id='hurt-css';st.textContent=
+  '.slot .pr.hurt,.slot.u:not(.art) .h.hurt{color:#ff3030!important;font-weight:800;text-shadow:0 0 2px #fff,0 0 3px #fff,0 1px 3px rgba(0,0,0,.85)}';
  (document.head||document.documentElement).appendChild(st)}catch(e){}
- function scan(){
-  if(!G||!G.p)return;var now=Date.now();
-  [0,1].forEach(function(o){G.p[o].b.forEach(function(u){
-   if(!u||typeof u.hp!=='number')return;
-   var last=SEEN.get(u);if(last===undefined){SEEN.set(u,u.hp);return}
-   if(u.hp<last){
-    var ev=EV.get(u);
-    if(ev&&now-ev.t<DUR){ev.to=u.hp;ev.t=now}            /* โดนซ้ำในช่วงเดียวกัน: รวมเป็นยอดลดสะสมจากค่าเริ่มต้น */
-    else EV.set(u,{from:last,to:u.hp,t:now});
-   }else if(u.hp>last){var e2=EV.get(u);if(e2&&u.hp>=e2.from)EV.delete(u);else if(e2)e2.to=u.hp}
-   SEEN.set(u,u.hp);
-  })});
- }
- function ease(x){return 1-Math.pow(1-x,3)}
- function prefixOf(pr){var m=pr.textContent.match(/^[^\d]*/);return m?m[0]:''}
- function fitText(pr){                                        /* ย่อตัวอักษรให้ตัวเลขทั้งหมดอยู่ในวงรี */
-  pr.style.fontSize='';
-  var w=pr.querySelector('.hpdw');if(!w)return;
-  var fs=parseFloat(getComputedStyle(pr).fontSize)||9,cw=pr.clientWidth,sw=w.getBoundingClientRect().width;
-  if(cw>0&&sw>cw*0.9)pr.style.fontSize=Math.max(5,fs*(cw*0.9/sw)).toFixed(2)+'px';
- }
- function paint(){
-  if(!G||!G.p)return false;var now=Date.now(),any=false;
+ function paintHurt(){
+  if(!G||!G.p)return;
   [0,1].forEach(function(o){G.p[o].b.forEach(function(u,i){
-   if(!u)return;var ev=EV.get(u);if(!ev)return;
-   var E=engSlot(o,i),pr=E&&E.querySelector('.pr'),el=now-ev.t;
-   if(el>=DUR){                                              /* หมดเวลา: คืนเป็น ♥ค่าปัจจุบัน */
-    EV.delete(u);
-    if(pr&&pr.classList.contains('hpd')){pr.classList.remove('hpd');pr.style.fontSize='';pr.textContent=(ev.pre!==undefined?ev.pre:'\u2665')+u.hp}
-    return;
-   }
-   any=true;if(!pr)return;
-   if(!pr.classList.contains('hpd')||ev.pre===undefined)ev.pre=prefixOf(pr);   /* จำ ♥ เดิมไว้คืนตอนจบ */
-   pr.classList.add('hpd');pr.style.setProperty('--hpdo',(-el)+'ms');
-   var v=Math.max(0,Math.round(ev.from+(ev.to-ev.from)*ease(Math.min(1,el/TICK))));   /* ตัวเลขไล่ลงในวงรีเดิม */
-   var html='<span class="hpdw"><s>'+ev.from+'</s><i>\u203a</i><b>'+v+'</b></span>';   /* ระหว่างแสดง ตัด ♥ ออกเพื่อให้ตัวเลขใหญ่ขึ้นในวงรี */
-   if(pr.__hpdH!==html){pr.innerHTML=html;pr.__hpdH=html;fitText(pr)}
+   if(!u||typeof u.hp!=='number'||typeof u.mh!=='number')return;
+   var E=engSlot(o,i);if(!E)return;
+   var el=E.querySelector('.pr')||E.querySelector('.h');if(!el)return;
+   if(u.hp<u.mh&&u.hp>0)el.classList.add('hurt');else el.classList.remove('hurt');
   })});
-  return any;
  }
- function loop(){if(loopT)return;loopT=setInterval(function(){try{scan();if(!paint()){clearInterval(loopT);loopT=0}}catch(e){clearInterval(loopT);loopT=0}},70)}
- var _rh=render;
- render=function(){var r=_rh.apply(this,arguments);try{scan();if(paint())loop()}catch(e){}return r};
+ var _rhu=render;
+ render=function(){var r=_rhu.apply(this,arguments);try{paintHurt()}catch(e){}return r};
 })();
