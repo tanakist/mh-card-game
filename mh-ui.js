@@ -2288,10 +2288,11 @@ function pullOne(forceMin, banner) {
   const soft = (!nb && G.pity.softStart && P.disaster.length && S.pity >= G.pity.softStart) ? (S.pity - G.pity.softStart + 1) * G.pity.softStep : 0;   // Disaster soft pity
   let tier = rollTier(PR, soft ? { disaster: soft } : null);
   let ultra = false; if (tier === 'ultra') { ultra = true; tier = 'disaster'; }   // ได้กลุ่มพิเศษ = นับเป็น Disaster ปกติสำหรับการันตี/ตัวนับ
-  const hi = (nb ? ['apex'] : ['disaster']).filter(r => PR[r].length);
+  const hi = (nb ? ['apex'] : ['disaster']).filter(r => P[r].length);   // ใช้พูลเต็ม (P) — PR ของตู้ผู้เล่นใหม่ตัด Apex ออกแล้ว ทำให้การันตีไม่เคยทำงาน
+  let forcedNb = false;
   const pc = nb ? S.newbie.pity : S.pity, atP = nb ? CONFIG.newbie.pity : G.pity.at;
   if (hi.length && pc + 1 >= atP) {
-    ultra = false;   // การันตีให้ Disaster ปกติเท่านั้น
+    ultra = false; forcedNb = nb;   // การันตีให้ Disaster ปกติเท่านั้น
     const w = hi.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s;
     tier = hi[0]; for (let i = 0; i < hi.length; i++) { if (x < w[i]) { tier = hi[i]; break; } x -= w[i]; }
   }
@@ -2300,7 +2301,7 @@ function pullOne(forceMin, banner) {
     if (up.length) { const w = up.map(r => G.rates[r] || 0), s = w.reduce((a, b) => a + b, 0); let x = Math.random() * s; tier = up[0]; for (let i = 0; i < up.length; i++) { if (x < w[i]) { tier = up[i]; break; } x -= w[i]; } }
   }
   if (forceMin && RARITY.indexOf(tier) < RARITY.indexOf(forceMin)) tier = forceMin;
-  let pool = ultra ? PR.ultra : PR[tier];
+  let pool = ultra ? PR.ultra : (forcedNb ? P[tier] : PR[tier]);   // ตู้ผู้เล่นใหม่ครั้งการันตี: สุ่ม Apex จากพูลเต็ม
   if (!pool.length) {                       // ระดับนี้ไม่มีการ์ดในตู้นี้ → หาระดับที่ใกล้ที่สุด (ถ้าบังคับขั้นต่ำให้หาขึ้นก่อน)
     const i0 = RARITY.indexOf(tier), dn = [], up = [];
     for (let i = i0 - 1; i >= 0; i--) dn.push(RARITY[i]);
@@ -4328,9 +4329,49 @@ function showReward(res, g) {
   t.insertAdjacentElement('afterend', el);
 }
 
+/* =====================================================================
+   โน้ตบุ๊ก/จอเตี้ย: ย่อหน้าจอต่อสู้ (#app) ให้พอดีความสูงจอ
+   - วัดความสูง "ตามธรรมชาติ" ของเนื้อหาที่ zoom 1 (ไม่ถูกบีบ) แล้วย่อด้วย CSS zoom ให้พอดีจอ
+   - ทำเฉพาะจอกว้าง (>= 700px) และเฉพาะตอนเนื้อหาสูงกว่าจอ · มือถือ/จอสูงพอ = ไม่แตะอะไร
+   ===================================================================== */
+function installBattleFit() {
+  const PROPS = ['zoom', 'height', 'min-height', 'max-height', 'bottom', 'margin-left', 'margin-right'];
+  let active = false, lastK = 0, raf = 0;
+  const reset = app => { PROPS.forEach(p => app.style.removeProperty(p)); active = false; lastK = 0; };
+  function fit() {
+    raf = 0;
+    const app = document.getElementById('app'); if (!app) return;
+    let g = null; try { g = curG(); } catch (e) {}
+    const inBattle = !!(g && g.p && !root.classList.contains('on'));
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (!inBattle || vw < 700) { if (active) reset(app); return; }
+    reset(app);                                                       // วัดที่ zoom 1 + ความสูงตามเนื้อหา
+    app.style.setProperty('height', 'max-content', 'important');
+    app.style.setProperty('min-height', '0', 'important');
+    app.style.setProperty('max-height', 'none', 'important');
+    app.style.setProperty('bottom', 'auto', 'important');
+    const H0 = app.getBoundingClientRect().height, avail = vh - 2;
+    if (!(H0 > avail)) { reset(app); return; }                        // พอดีอยู่แล้ว → ใช้เลย์เอาต์เดิม
+    let k = Math.max(0.45, avail / H0);
+    app.style.setProperty('zoom', k.toFixed(4), 'important');
+    app.style.setProperty('margin-left', 'auto', 'important'); app.style.setProperty('margin-right', 'auto', 'important');
+    for (let i = 0; i < 5; i++) {                                     // ตรวจซ้ำ: ขอบล่างต้องอยู่ในจอ
+      if (app.getBoundingClientRect().bottom <= vh - 1 || k <= 0.45) break;
+      k = Math.max(0.45, k * 0.95); app.style.setProperty('zoom', k.toFixed(4), 'important');
+    }
+    active = true; lastK = k;
+  }
+  const kick = () => { if (!raf) raf = requestAnimationFrame(fit); };
+  window.addEventListener('resize', kick);
+  document.addEventListener('fullscreenchange', kick);
+  document.addEventListener('webkitfullscreenchange', kick);
+  setInterval(kick, 450);                                             // เนื้อหาเปลี่ยน (มือ/สถานที่/กล่องข้อมูล) → วัดใหม่
+  window.MHFit = { run: fit, state: () => ({ active, k: lastK }) };
+}
+
 function boot() {
   try { const m = document.createElement('meta'); m.name = 'format-detection'; m.content = 'telephone=no,email=no,address=no'; document.head.appendChild(m); } catch (e) {}
-  load(); build(); endlessInit(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); gfInit(); sbxInit(); buildGate();
+  load(); build(); endlessInit(); hookGame(); installLiveGameHooks(); hookBattle(); hookCnd(); achInit(); raidCss(); presetCss(); gfInit(); sbxInit(); buildGate(); try { installBattleFit(); } catch (e) { console.error('[fit]', e); }
   root.classList.add('on'); renderTop(); renderView(); cycleInit();
   initFirebaseAuth();
   window.MHUI = API;
