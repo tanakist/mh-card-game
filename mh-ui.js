@@ -4389,16 +4389,71 @@ function showReward(res, g) {
 }
 
 /* =====================================================================
-   โน้ตบุ๊ก/จอเตี้ย: ทำให้หน้าต่อสู้เห็นครบทั้งหมดโดยไม่ต้องเลื่อน
-   ช่องการ์ดขยายตาม "ความกว้าง" จอ (กว้างขึ้น = สูงขึ้น) จึงใช้วิธีจำกัดความกว้างของ #app แล้วหาค่ากว้างสุดที่ความสูงเนื้อหายังพอดีจอ
-   (ค้นหาแบบ binary search) · ถ้าแคบสุดแล้วยังสูงเกิน ค่อยย่อด้วย zoom เพิ่ม · ทำเฉพาะจอกว้าง >= 700px ตอนกำลังต่อสู้
+   โน้ตบุ๊ก/จอเตี้ย: ทำให้หน้าต่อสู้ "เต็มจอพอดี" ไม่ต้องเลื่อน
+   โหมด A (จอกว้าง): เลย์เอาต์ 2 คอลัมน์ — ซ้าย = กระดานต่อสู้ (HP ศัตรู/สนามศัตรู/สถานที่/สนามเรา/HP เรา) ขยายใหญ่สุดเท่าที่ความสูงจอไหว
+        ขวา = การ์ดในมือ + กล่องข้อมูล + ปุ่มจั่ว/จบเทิร์น (การ์ดในมือเรียงหลายแถวได้)
+   โหมด B (สำรอง): คอลัมน์เดียวกลางจอ จำกัดความกว้างให้ความสูงพอดี (ถ้าไม่เข้าเงื่อนไขโหมด A)
+   ทำเฉพาะจอกว้าง >= 700px ตอนกำลังต่อสู้ และเฉพาะเมื่อเลย์เอาต์เดิมสูงเกินจอ · มือถือ/จอสูงพอ = ไม่แตะอะไร
    ===================================================================== */
 function installBattleFit() {
   const PROPS = ['zoom', 'height', 'min-height', 'max-height', 'bottom', 'margin-left', 'margin-right', 'width', 'max-width'];
   const MINW = 300;
-  let active = false, lastW = 0, lastK = 1, raf = 0, st = null;
-  const reset = app => { PROPS.forEach(p => app.style.removeProperty(p)); active = false; lastW = 0; lastK = 1; };
+  let active = false, lastW = 0, lastK = 1, raf = 0, mode = '';
+  const root_ = document.documentElement;
+  const css = document.createElement('style'); css.id = 'mx-two-css';
+  css.textContent =
+    'html.mx-two,html.mx-two body{overflow:hidden!important}' +
+    'html.mx-two #app{display:flex!important;flex-direction:column!important;flex-wrap:wrap!important;align-content:flex-start!important;align-items:flex-start!important;' +
+    'box-sizing:border-box!important;padding-top:calc(36px + env(safe-area-inset-top,0px))!important;height:var(--mxh)!important;min-height:0!important;max-height:none!important;width:var(--mxtw)!important;max-width:none!important;margin:0 auto!important;overflow:hidden!important;column-gap:var(--mxgap)!important;row-gap:0!important}' +
+    'html.mx-two #app>[data-mxc]{flex:0 0 auto!important;max-width:none!important;min-width:0!important;box-sizing:border-box!important;margin-left:0!important;margin-right:0!important}' +
+    'html.mx-two #app>[data-mxc="1"]{width:var(--mxw1)!important;order:1}' +
+    'html.mx-two #app>[data-mxc="2"]{width:var(--mxw2)!important;order:2}' +
+    'html.mx-two #app>#mx-brk{flex:0 0 auto!important;width:var(--mxw1)!important;order:1!important;margin:0!important;padding:0!important;border:0!important;pointer-events:none!important;visibility:hidden!important}' +
+    'html.mx-two #app #hand{flex-wrap:wrap!important;height:auto!important;max-height:none!important;overflow:visible!important;align-content:flex-start!important}';
+  document.head.appendChild(css);
   const imp = (app, p, v) => app.style.setProperty(p, v, 'important');
+  const clearTwo = app => {
+    root_.classList.remove('mx-two');
+    ['--mxh', '--mxtw', '--mxgap', '--mxw1', '--mxw2'].forEach(v => root_.style.removeProperty(v));
+    Array.from(app.children).forEach(c => { c.removeAttribute('data-mxc'); c.removeAttribute('data-mxlast'); });
+    const sp = document.getElementById('mx-brk'); if (sp) sp.remove();
+  };
+  const reset = app => { PROPS.forEach(p => app.style.removeProperty(p)); clearTwo(app); active = false; lastW = 0; lastK = 1; mode = ''; };
+  const childOf = (app, el) => { while (el && el.parentElement !== app) el = el.parentElement; return el; };
+  /* ความสูงรวมของรายการ (ผลรวมความสูง+margin; ไม่นับ margin พิเศษของตัวท้ายคอลัมน์) — ไม่ใช้ตำแหน่งจริง เพราะรายการอาจถูกตัดขึ้นคอลัมน์ใหม่ */
+  const span = list => { let sum = 0; list.forEach(e => { const r = e.getBoundingClientRect(); if (!r.width && !r.height) return; const cs = getComputedStyle(e); sum += r.height + (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0); }); return sum; };
+
+  /* โหมด A: 2 คอลัมน์ — คืนความกว้างคอลัมน์ซ้าย (>0) ถ้าสำเร็จ, 0 ถ้าไม่เข้าเงื่อนไข */
+  function tryTwo(app, vw, vh, minW1) {
+    if (vw < 900 || vw / vh < 1.25) return 0;
+    const els = ['eb', 'eboard', 'mid', 'pboard', 'pb'].map(id => document.getElementById(id));
+    if (els.some(e => !e || !app.contains(e))) return 0;
+    const c1 = new Set(els.map(e => childOf(app, e)));
+    for (const id of ['hand', 'end', 'draw']) { const e = document.getElementById(id); if (e && [...c1].some(c => c.contains(e))) return 0; }
+    const kids = Array.from(app.children).filter(c => c.id !== 'mx-brk' && getComputedStyle(c).display !== 'none');
+    const col1 = kids.filter(k => c1.has(k)), col2 = kids.filter(k => !c1.has(k));
+    if (!col1.length || !col2.length) return 0;
+    kids.forEach(k => { k.setAttribute('data-mxc', c1.has(k) ? '1' : '2'); k.removeAttribute('data-mxlast'); });
+    root_.classList.add('mx-two');                                       // ใส่คลาสก่อน เพื่อให้อ่าน padding ของโหมดนี้ได้ถูก (เว้นหัวจอ 36px ไว้ให้ปุ่มออกเกม/ยอมแพ้)
+    const cs0 = getComputedStyle(app), pad = ['paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'].reduce((a, p) => a + (parseFloat(cs0[p]) || 0), 0);
+    const avail = vh - 2 - pad, GAP = 16, W2MIN = 300, W2MAX = 520, SAFE = 3;   // avail = ความสูงใช้งานได้ภายใน #app (หัก padding/border แล้ว)   // SAFE = กันเศษพิกเซลทำให้ตัวท้ายคอลัมน์ตกไปคอลัมน์ใหม่
+    root_.style.setProperty('--mxh', (vh - 2) + 'px'); root_.style.setProperty('--mxgap', GAP + 'px');
+    const apply = w1 => { const w2 = Math.max(W2MIN, Math.min(W2MAX, vw - w1 - GAP - 8)); root_.style.setProperty('--mxw1', w1 + 'px'); root_.style.setProperty('--mxw2', w2 + 'px'); root_.style.setProperty('--mxtw', (w1 + w2 + GAP) + 'px'); };
+    const H1 = w1 => { apply(w1); return span(col1); };
+    let lo = 260, hi = Math.min(vw - W2MIN - GAP - 8, 1100), w1;
+    if (hi < lo) { clearTwo(app); return 0; }
+    if (H1(hi) <= avail - SAFE) w1 = hi;
+    else if (H1(lo) > avail - SAFE) { clearTwo(app); return 0; }
+    else { for (let i = 0; i < 9; i++) { const mid = Math.round((lo + hi) / 2); if (H1(mid) <= avail - SAFE) lo = mid; else hi = mid; } w1 = lo; H1(w1); }
+    while (span(col2) > avail - SAFE && w1 > 260) { w1 -= 16; H1(w1); }        // คอลัมน์ขวาต้องไม่ล้นจอด้วย
+    if (span(col2) > avail - SAFE || span(col1) > avail - SAFE || w1 < minW1) { clearTwo(app); return 0; }
+    // ตัวคั่น: เติมช่องว่างที่เหลือท้ายคอลัมน์ซ้ายให้เต็ม เพื่อบังคับให้ของฝั่งขวาขึ้นคอลัมน์ใหม่เสมอ
+    const sp = document.createElement('div'); sp.id = 'mx-brk';
+    col1[col1.length - 1].after(sp);
+    sp.style.setProperty('height', Math.max(0, avail - span(col1) - 1) + 'px', 'important');
+    return w1;
+  }
+
   function fit() {
     raf = 0;
     const app = document.getElementById('app'); if (!app) return;
@@ -4412,29 +4467,32 @@ function installBattleFit() {
     const avail = vh - 2;
     const H = w => { imp(app, 'width', w + 'px'); imp(app, 'max-width', w + 'px'); return app.getBoundingClientRect().height; };
     let hi = vw;
-    if (H(hi) <= avail) { reset(app); return; }                         // พอดีอยู่แล้ว → ใช้เลย์เอาต์เดิม
-    let lo = MINW, w, k = 1;
-    if (H(lo) <= avail) {                                               // หาความกว้างสูงสุดที่ความสูงยังพอดี
-      for (let i = 0; i < 9; i++) { const mid = Math.round((lo + hi) / 2); if (H(mid) <= avail) lo = mid; else hi = mid; }
-      w = lo;
-    } else {                                                            // แคบสุดแล้วยังสูงเกิน → ย่อด้วย zoom ต่อ
-      w = MINW; const h0 = H(w); k = Math.max(0.45, avail / h0);
-      imp(app, 'zoom', k.toFixed(4));
-    }
+    if (H(hi) <= avail) { reset(app); return; }                         // เลย์เอาต์เดิมพอดีอยู่แล้ว → ไม่แตะอะไร
+    let lo = MINW, w, k = 1;                                            // โหมด B: หาคอลัมน์เดียวที่กว้างสุดที่ยังพอดี
+    if (H(lo) <= avail) { for (let i = 0; i < 9; i++) { const mid = Math.round((lo + hi) / 2); if (H(mid) <= avail) lo = mid; else hi = mid; } w = lo; }
+    else { w = MINW; const h0 = H(w); k = Math.max(0.45, avail / h0); imp(app, 'zoom', k.toFixed(4)); }
     H(w);
-    for (let i = 0; i < 5; i++) {                                       // ตรวจซ้ำ: ขอบล่างต้องอยู่ในจอ
+    for (let i = 0; i < 5; i++) {
       if (app.getBoundingClientRect().bottom <= vh - 1 || k <= 0.45) break;
       if (k === 1 && w > MINW) { w = Math.max(MINW, w - 8); H(w); continue; }
       k = Math.max(0.45, k * 0.96); imp(app, 'zoom', k.toFixed(4));
     }
-    active = true; lastW = w; lastK = k;
+    // โหมด A: ถ้า 2 คอลัมน์ทำให้กระดานใหญ่ขึ้นอย่างน้อย 15% ให้ใช้แทน
+    if (k === 1) {
+      PROPS.forEach(p => app.style.removeProperty(p));
+      const w1 = tryTwo(app, vw, vh, Math.round(w * 1.15));
+      if (w1) { active = true; lastW = w1; lastK = 1; mode = 'two'; return; }
+      imp(app, 'height', 'max-content'); imp(app, 'min-height', '0'); imp(app, 'max-height', 'none'); imp(app, 'bottom', 'auto');
+      imp(app, 'margin-left', 'auto'); imp(app, 'margin-right', 'auto'); H(w);
+    }
+    active = true; lastW = w; lastK = k; mode = 'one';
   }
   const kick = () => { if (!raf) raf = requestAnimationFrame(fit); };
   window.addEventListener('resize', kick);
   document.addEventListener('fullscreenchange', kick);
   document.addEventListener('webkitfullscreenchange', kick);
-  setInterval(kick, 450);                                               // เนื้อหาเปลี่ยน (มือ/สถานที่/กล่องข้อมูล) → วัดใหม่
-  window.MHFit = { run: fit, state: () => ({ active, w: lastW, k: lastK }) };
+  setInterval(kick, 450);
+  window.MHFit = { run: fit, state: () => ({ active, w: lastW, k: lastK, mode }) };
 }
 
 function boot() {
