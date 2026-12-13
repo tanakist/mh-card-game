@@ -3254,10 +3254,10 @@ function listenLiveInvites() {
   } catch(e){console.warn('[LIVE] invite listener setup',e);}
 }
 function liveRoomRef(id) { return AUTH.fs.doc(AUTH.db,'matches',id); }
-const LIVE_FX_OK = { f: 1, g: 1, fd: 1, und: 1, apfx: 1, h: 1, x: 1, fld: 1, blood: 1, sdg: 1, sctr: 1, ndash: 1, goil: 1, mv: 1 };   // fx ที่เป็นข้อมูลล้วน (ไม่มี DOM/ออบเจ็กต์) ส่งไปเล่นซ้ำฝั่งตรงข้ามได้
+const LIVE_FX_OK = { f: 1, g: 1, fd: 1, und: 1, apfx: 1, h: 1, x: 1, fld: 1, blood: 1, sdg: 1, sctr: 1, ndash: 1, goil: 1, mv: 1, b: 1, boom: 1 };   // fx ที่เป็นข้อมูลล้วน (ไม่มี DOM/ออบเจ็กต์) ส่งไปเล่นซ้ำฝั่งตรงข้ามได้
 const LIVE_SND_OK = { tgxRoarPlay: 1, kusRoarPlay: 1, gzRoarPlay: 1, djRoarPlay: 1, rjRoarPlay: 1, ggRoarPlay: 1, mzRoarPlay: 1, gosSnd: 1, glaRoarSnd: 1 };   // ฟังก์ชันเล่นเสียงคำราม
 const LIVE_WAVE_OK = { tgxWave: 1, gosWave: 1 };                                                                                                        // คลื่นเสียงรอบตัวยูนิต (ภาพล้วน)
-const LIVE_SFX_SKIP = { draw: 1, slide: 1, hit: 1, play: 1, click: 1 };                                                                                  // เสียงที่ fx ฝั่งรับเล่นเองอยู่แล้ว/เป็นเสียง UI ของผู้เล่น
+const LIVE_SFX_SKIP = { draw: 1, slide: 1, hit: 1, play: 1, click: 1, heal: 1, flash: 1, field: 1, boom: 1 };                                                                                  // เสียงที่ fx ฝั่งรับเล่นเองอยู่แล้ว/เป็นเสียง UI ของผู้เล่น
 function liveJson(v) {                                                          // JSON.stringify ที่ไม่ล้มเมื่อมีเอฟเฟกต์ค้าง (tgxFx.al / eng / engd / kd อ้างย้อนกลับมาที่ G)
   const known = function (k, x) {
     if (x && typeof x === 'object') {
@@ -3370,7 +3370,14 @@ function applyLiveSnapshot(d) {
         const eb=document.getElementById('eb'),r=eb?eb.getBoundingClientRect():null;
         if(r)window.fxq.push({t:'p',key:ev.key,k:'m',o:ev.o?1:0,s:ev.s,src:null,rect:{left:r.left+r.width/2-38,top:r.top,width:76,height:128},tgt:null});
       }
-      else if(ev.t==='fx'&&ev.f&&LIVE_FX_OK[ev.f.t]){const f=Object.assign({},ev.f);if(f.o!=null)f.o=f.o?1:0;window.fxq.push(f);}
+      else if(ev.t==='fx'&&ev.f&&LIVE_FX_OK[ev.f.t]){
+        const f=Object.assign({},ev.f); if(f.o!=null)f.o=f.o?1:0;
+        // เอฟเฟกต์ระเบิดใช้พิกัด DOM ของเครื่องต้นทางไม่ได้ ให้คำนวณกรอบสนามใหม่บนเครื่องผู้รับ
+        if(f.t==='boom'){
+          const board=document.getElementById(f.o?'eboard':'pboard');
+          if(board){const r=board.getBoundingClientRect();f.rect={left:r.left,top:r.top,width:r.width,height:r.height};window.fxq.push(f);}
+        } else window.fxq.push(f);
+      }
       else if(ev.t==='sfx'&&typeof ev.n==='string'){after.push(()=>{if(typeof window.sfx==='function')window.sfx(ev.n)});}
       else if(ev.t==='snd'&&LIVE_SND_OK[ev.fn]){after.push(()=>{if(typeof window[ev.fn]==='function')window[ev.fn]()});}
       else if(ev.t==='wave'&&LIVE_WAVE_OK[ev.fn]&&Number.isInteger(ev.s)){after.push(()=>{const u=g.p[ev.o?1:0]&&g.p[ev.o?1:0].b[ev.s];if(u&&typeof window[ev.fn]==='function')window[ev.fn](u)});}
@@ -3444,6 +3451,7 @@ function liveCaptureFx() {                                   // ก่อน ren
   q.forEach(f => {
     if (!f || f.__lv || !LIVE_FX_OK[f.t]) return; f.__lv = 1;
     const c = {}; Object.keys(f).forEach(k => { const v = f[k]; if (v == null || typeof v === 'number' || typeof v === 'string' || typeof v === 'boolean') c[k] = v; });
+    if(f.t==='boom' && c.o==null) return;
     recordLiveActionEvent({ t: 'fx', f: c });
   });
 }
@@ -3464,18 +3472,7 @@ function installLiveActionEventHooks() {
     const w = function (u) { try { if (LIVE.active && !LIVE.applying && u && typeof u.o === 'number') { const s = window.slotOf(u); if (s >= 0) recordLiveActionEvent({ t: 'wave', fn, o: u.o ? 1 : 0, s }); } } catch (e) {} return old.apply(this, arguments); };
     w.__live = 1; window[fn] = w;
   });
-  ['attackUnit','attackPlayer'].forEach(name=>{
-    const old=window[name]; if(typeof old!=='function'||old.__liveActionEvents)return;
-    const wrapped=function(attacker,target){
-      const g=curG(),before=g?g.ap:0,wasAt=!!(attacker&&attacker.at),slot=attacker&&typeof window.slotOf==='function'?window.slotOf(attacker):-1;
-      const targetSlot=target&&typeof window.slotOf==='function'?window.slotOf(target):-1;
-      const result=old.apply(this,arguments);
-      if(g&&g===curG()&&attacker&&!wasAt&&attacker.at&&g.ap<before&&slot>=0)
-        recordLiveActionEvent({t:'attack',o:attacker.o?1:0,s:slot,dx:target&&targetSlot>=0?targetSlot-slot:0});
-      return result;
-    };
-    wrapped.__liveActionEvents=1; window[name]=wrapped;
-  });
+  // การโจมตีถูกส่งผ่าน fxq ชนิด 'b' โดยตรง เพื่อให้ภาพและเสียง hit เล่นครั้งเดียวบนเครื่องคู่แข่ง
   const oldPlay=window.playCard;
   if(typeof oldPlay==='function'&&!oldPlay.__liveActionEvents){
     const wrapped=function(p,i,slot,target){
