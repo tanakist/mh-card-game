@@ -106,6 +106,7 @@ var CARDS={
  ffr:{k:'f',art:1,bg:1,n:'Flooded Forest',r:'field',cost:3,ico:'🌿',el:['w'],atkEl:'w',atkPct:.3,weakEl:'w',weakAdd:.5,d:'สถานที่ · ธาตุน้ำ · ยูนิตธาตุน้ำทั้งหมด (ทั้งสองฝั่ง) ATK +30% · ยูนิตที่แพ้ธาตุน้ำจะรับความเสียหายจากธาตุน้ำแรงขึ้นอย่างมาก (×1.5 → ×2.0) (วางทับใบเก่า)'},
 
  rot:{k:'f',n:'Rotten Vale',r:'field',cost:0,art:1,bg:1,ico:'☠️',rotten:1,d:'สถานที่ · ทุกครั้งที่ยูนิตใด ๆ ในสนามถูกทำลาย ยูนิตที่เหลืออยู่ทั้งหมดได้รับ ATK +10 และ MaxHP/HP +10'},
+ zor:{k:'m',art:1,ty:'ED',el:['f'],n:'Zorah Magdaros',r:'disaster',cost:10,atk:120,hp:300,zorahRaid:1,zorahFireSummon:1,zorahFollowUp:1,zorahGuard:1,d:'Disaster · Elder Dragon · ธาตุไฟ · เมื่ออัญเชิญ สุ่มเรียกยูนิตธาตุไฟจากมือ 1 ใบลงสนามโดยไม่เสีย Cost · เมื่อยูนิตนั้นโจมตีศัตรู Zorah Magdaros จะโจมตีซ้ำทันทีโดยไม่เสีย AP · เมื่อยูนิตนั้นถูกโจมตี Zorah Magdaros จะรับความเสียหายแทน'},
  /* ============================================================
     โซนที่ 3 : ไอเทม (Items · k:'i')
     การ์ดใช้ครั้งเดียว · ปรับ cost / heal / dmg / ap ฯลฯ ได้ที่บรรทัดของแต่ละใบ

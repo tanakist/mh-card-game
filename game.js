@@ -268,6 +268,8 @@ function canAct(u){return G.cur==u.o&&!u.at&&!u.mv&&!u.skip&&!u.eng&&!u.engd&&!u
 function direct(u){return !G.p[1-u.o].b[slotOf(u)]}
 function pcost(u){return direct(u)?1:(u.key=='rat'?2:0)}
 function dmgUnit(t,d,src,raw){
+ /* Zorah Magdaros: ยูนิตไฟที่ถูกเรียกฟรีจะส่งความเสียหายให้ Zorah แทน */
+ if(t&&t.zorahBond){var _zs=units(t.o).find(function(v){return v.key==='zor'&&v!==t});if(_zs)t=_zs;}
  var refl=0,shBk=null;
  if(!raw){
   if(src&&elTier(t.o,'n')&&elOf(t).indexOf('n')>=0&&R(100)<20){refl=Math.round(d/2);d-=refl;if(refl>0){fl(t.o,slotOf(t),FXTXT.refl,'cy pop');fxq.push({t:'g',o:t.o,s:slotOf(t),c:'reflfx'});if(alive(src))fxq.push({t:'g',o:src.o,s:slotOf(src),c:'reflhit',ms:700})}log('\u0e44\u0e23\u0e49\u0e18\u0e32\u0e15\u0e38: \u0e25\u0e14\u0e14\u0e32\u0e40\u0e21\u0e08\u0e04\u0e23\u0e36\u0e48\u0e07\u0e2b\u0e19\u0e36\u0e48\u0e07 \u0e2a\u0e30\u0e17\u0e49\u0e2d\u0e19\u0e01\u0e25\u0e31\u0e1a '+refl)}
@@ -371,7 +373,14 @@ function rtnLateBuff(u){
 function onEnter(u){
  if(!u)return;
  try{rtnLateBuff(u)}catch(e){}
- if(u.key=='gjag')gjagEnter(u);else if(u.key=='kulu')kuluEnter(u);else if(u.key=='puk')pukEnter(u);else if(u.key=='pao')paoEnter(u);else if(u.key=='bar')barEnter(u);else if(u.key=='som')somEnter(u);else if(u.key=='tgx')tgxEnter(u);else if(u.key=='gos')gosEnter(u);else if(u.key=='rtn')rtnEnter(u);else if(u.key=='gam')gamEnter(u);else if(u.key=='ser')serEnter(u);else if(u.key=='gla')glaEnter(u);else if(u.key=='iop')iopEnter(u);else if(u.key=='gaj')gajEnter(u);else if(u.key=='rlu')rluEnter(u);else if(u.key=='gizu')gizuEnter(u);else if(u.key=='bul')bulEnter(u);
+ if(u.key=='gjag')gjagEnter(u);else if(u.key=='kulu')kuluEnter(u);else if(u.key=='puk')pukEnter(u);else if(u.key=='pao')paoEnter(u);else if(u.key=='bar')barEnter(u);else if(u.key=='som')somEnter(u);else if(u.key=='tgx')tgxEnter(u);else if(u.key=='gos')gosEnter(u);else if(u.key=='rtn')rtnEnter(u);else if(u.key=='gam')gamEnter(u);else if(u.key=='ser')serEnter(u);else if(u.key=='gla')glaEnter(u);else if(u.key=='iop')iopEnter(u);else if(u.key=='gaj')gajEnter(u);else if(u.key=='rlu')rluEnter(u);else if(u.key=='gizu')gizuEnter(u);else if(u.key=='bul')bulEnter(u);else if(u.key=='zor')zorahEnter(u);
+}
+/* Zorah Magdaros: เรียกยูนิตไฟจากมือฟรี และผูกพาสซีฟคุ้มกัน/โจมตีซ้ำ */
+function zorahEnter(u){
+ var p=u.o,P=G.p[p],pool=P.hand.map(function(k,i){return {k:k,i:i,c:CARDS[k]}}).filter(function(x){return x.c&&x.c.k==='m'&&x.k!=='zor'&&(x.c.el||[]).indexOf('f')>=0&&!x.c.token});
+ var slots=[];P.b.forEach(function(v,i){if(!v)slots.push(i)});
+ if(!pool.length||!slots.length){log('Zorah Magdaros: ไม่มีการ์ดไฟในมือหรือช่องสนามว่าง');return}
+ var pick=pool[R(pool.length)],slot=slots[R(slots.length)];P.hand.splice(pick.i,1);var ally=mkUnit(pick.k,p);ally.zorahBond=1;P.b[slot]=ally;G.ls=slot;applyField(ally);fieldShieldOne(ally);onPlayCombos(p,ally);log('Zorah Magdaros เรียก '+CARDS[pick.k].n+' ลงสนามฟรี');onEnter(ally);render();
 }
 /* Great Jagras: กลืนยูนิตฝั่งเราที่ Cost ต่ำกว่า 1 ตัว (สุ่ม) -> ได้ ATK/HP 50% ของตัวที่กลืน (ตัวที่ถูกกลืนหายจากสนามเลย ไม่นับเป็นการถูกทำลาย) */
 function gjagEnter(u){
@@ -1125,7 +1134,9 @@ beginTurn=function(p){var r=_beginTurn0.apply(this,arguments);try{glaTick(p)}cat
 function attackUnit(a,t){
  var c=a.st.ice?2:1;if(G.ap<c){log('AP \u0e44\u0e21\u0e48\u0e1e\u0e2d ('+c+' AP)');return}
  G.ap-=c;a.at=1;fxq.push({t:'b',o:a.o,s:slotOf(a),dx:slotOf(t)-slotOf(a)});
- bleedAct(a);if(!alive(a))return;hitUnit(a,t,false);jagChase(a,t);rathAssist(a,t);
+ bleedAct(a);if(!alive(a))return;hitUnit(a,t,false);
+ if(a.zorahBond&&alive(t)){var _z=units(a.o).find(function(v){return v.key==='zor'&&v!==a});if(_z){log('Zorah Magdaros โจมตีสนับสนุนฟรี!');hitUnit(_z,t,false);}}
+ jagChase(a,t);rathAssist(a,t);
 }
 function attackPlayer(a){
  if(G.noAtk){log('\ud83d\udeab \u0e40\u0e17\u0e34\u0e23\u0e4c\u0e19\u0e41\u0e23\u0e01\u0e2a\u0e38\u0e14\u0e2b\u0e49\u0e32\u0e21\u0e42\u0e08\u0e21\u0e15\u0e35');return false}
