@@ -1724,7 +1724,8 @@ function freeFxApply(){
   var els=document.querySelectorAll('#pboard .slot.u.art,#eboard .slot.u.art,#hand .card.art');
   for(var n=0;n<els.length;n++){
    var el=els[n],m=/(?:^|\s)art-([A-Za-z0-9_]+)/.exec(el.className);if(!m)continue;
-   var key=m[1],c=CARDS[key];if(!c)continue;
+   if(m[1].indexOf('np_')===0&&CARDS[m[1]]&&CARDS[m[1]].__np){el.className=el.className.replace('art-np_','art-');m=[m[0],m[1].slice(3)]}   /* ยูนิตอัมพาต: ใช้คีย์จริงตรวจภาพ ไม่งั้นโดนมองว่าไม่มีภาพ */
+    var key=m[1],c=CARDS[key];if(!c)continue;
    var kind=el.classList.contains('slot')?'s':'c',bi=getComputedStyle(el).backgroundImage;
    if(bi&&bi!='none'){
     if(el.classList.contains('noart')){el.classList.remove('noart');var o=el.querySelector('.agn');if(o)o.remove()}
@@ -6127,7 +6128,7 @@ function iceSnd(kind){
  };
  function fixParaArt(){
   var els=document.querySelectorAll('[class*="art-np_"]'),i;
-  for(i=0;i<els.length;i++)els[i].className=els[i].className.replace(/art-np_/g,'art-');
+  for(i=0;i<els.length;i++){els[i].className=els[i].className.replace(/art-np_/g,'art-');if(els[i].classList.contains('noart')){els[i].classList.remove('noart');var ag=els[i].querySelector('.agn');if(ag)ag.remove()}}
  }
  ['hitUnit','dmgUnit','onEnter','endStun','clearStatus','beginTurn','attackUnit','attackPlayer','moveUnit','playCard'].forEach(function(n){
   var f=window[n];if(typeof f!=='function'||f.__paraW)return;
