@@ -340,7 +340,7 @@ const groupOf = c => c.k === 'i' ? 'item' : c.k === 'f' ? 'field' : c.r;
 const tierOf = c => c.k === 'i' ? 'common' : c.k === 'f' ? 'rare' : c.r;
 const ALL_KEYS = Object.keys(CARDS).filter(k => !CONFIG.isHidden(CARDS[k]) && ['m', 'i', 'f'].indexOf(CARDS[k].k) >= 0);
 const UNIT_KEYS = ALL_KEYS.filter(k => CARDS[k].k === 'm');
-const dropOk = k => k !== 'zor';   // Zorah: ได้จากโหมดล่า Zorah เท่านั้น
+const dropOk = k => k !== 'zor';   // Zorah: ได้จากเรดบอส Co-op เท่านั้น
 const byCostName = (a, b) => (CARDS[a].cost - CARDS[b].cost) || CARDS[a].n.localeCompare(CARDS[b].n);
 const copyLimit = key => CONFIG.deck.copies[groupOf(CARDS[key])] || 3;
 const elsOf = c => c.el && c.el.length ? c.el : (c.k === 'm' ? ['n'] : []);
@@ -385,7 +385,7 @@ function normalizeS() {
   Object.keys(S.newCards).forEach(k => { if (!S.owned[k]) delete S.newCards[k]; });
   S.quests = (S.quests && typeof S.quests === 'object') ? S.quests : {};   // ความคืบหน้าโหมดด่านล่า (ผ่านด่าน/รับรางวัลครั้งแรกแล้ว)
   ['cleared', 'claimed'].forEach(k => { if (!S.quests[k] || typeof S.quests[k] !== 'object') S.quests[k] = {}; });
-  ['raid', 'raidFat', 'raidZor'].forEach(key => {                             // สถิติเรดบอส: raid = Alatreon · raidFat = Fatalis (คะแนนสูงสุด/รางวัลที่รับแล้ว)
+  ['raid', 'raidFat'].forEach(key => {                             // สถิติเรดบอส: raid = Alatreon · raidFat = Fatalis (คะแนนสูงสุด/รางวัลที่รับแล้ว)
     S[key] = (S[key] && typeof S[key] === 'object') ? S[key] : {};
     const hadSingle = S[key].single !== undefined;   // single = คะแนนตาเดียวสูงสุด (เซฟเก่า: best เดิมคือค่าตาเดียว)
     ['best', 'bestTurns', 'runs', 'last', 'sub', 'single'].forEach(k => { S[key][k] = Math.max(0, Math.floor(+S[key][k] || 0)); });
@@ -1835,19 +1835,10 @@ const RAID_FAT = {
     { id: 6, score: 14000, gems: 1700, tickets: 9 }
   ]
 };
-const RAID_ZOR = Object.assign({}, RAID_ALA, {
-  id: 'zor', icon: '🌋', name: 'Zorah Magdaros', sub: 'ภูเขาไฟเดินได้', boss: 'zor', cardKey: 'zrr', lb: 'raid_scores_zor', store: 'raidZor', surviveKey: 'raidSurviveZor', ultName: 'Magma Eruption',
-  weakMul: 1.3, breakMul: .35,
-  blurb: 'โหมดยาก: แพ้ทางน้ำอย่างเดียว บอสตีหนัก · รางวัลสูงสุด (35,000 คะแนนสะสมใน 12 ชม.) ได้การ์ด Zorah Magdaros',
-  phases: [['เปลือกหินหนา', '🪨', 3, 90, 220, 150, 1500, '1–4'], ['ลาวาปะทุ', '🔥', 3, 130, 320, 250, 2200, '5–8'], ['แกนแมกมาเดือด', '🌋', 4, 160, 450, 350, 3000, '9–12']]
-    .map((a, i) => ({ name: a[0], icon: a[1], weak: ['w'], weakTxt: 'น้ำ', strikes: a[2], strikeDmg: a[3], escUnit: a[4], escHero: a[5], topple: a[6], turns: a[7], enraged: i === 2 })),
-  tiers: [[1500, 100, 0], [4000, 200, 1], [8000, 400, 2], [14000, 700, 3], [22000, 1100, 5], [35000, 2000, 10]]
-    .map((a, i) => ({ id: i + 1, score: a[0], gems: a[1], tickets: a[2], card: i === 5 ? 'zor' : '' }))
-});
 const RAIDS = { ala: RAID_ALA, fat: RAID_FAT };
 let RAID = RAID_ALA;                                 // บอสที่กำลังเล่น (ตั้งใน startRaid)
 const rsOf = c => S[(c || RAID).store];              // ข้อมูลเซฟของบอสนั้น (S.raid / S.raidFat)
-const raidSel = () => UI.page === 'zorah' ? RAID_ZOR : RAIDS[UI.raidBoss] || RAID_ALA;   // บอสที่เลือกอยู่ในหน้าเรดบอส
+const raidSel = () => RAIDS[UI.raidBoss] || RAID_ALA;   // บอสที่เลือกอยู่ในหน้าเรดบอส
 const rwait = ms => new Promise(r => setTimeout(r, ms));
 const raidPhase = t => Math.min(RAID.phases.length - 1, Math.floor((Math.max(1, t) - 1) / 4));
 const raidTierTxt = t => [t.gems ? '💎' + t.gems : '', t.tickets ? '🎫' + t.tickets : '', t.gold ? '🪙' + t.gold : ''].filter(Boolean).join(' ');
@@ -1897,9 +1888,6 @@ function raidTiersHTML(c) {
     return `<div class="mx-rtier ${ok ? 'ok' : ''}"><b>${fmt(t.score)}+</b><span>${raidTierTxt(tt)}</span><em>${ok ? '✔ รับแล้ว' : 'อีก ' + fmt(Math.max(0, t.score - cy.score))}</em></div>`;
   }).join('');
 }
-function zorahHTML() {
-  return raidHTML().replace(/<div class="mx-rtabs">[\s\S]*?<\/div>/, `<p class="mx-desc">🏆 สะสมคะแนนให้ถึง <b>${fmt(RAID_ZOR.tiers[5].score)}</b> ภายในรอบ 12 ชม. เพื่อรับการ์ด Zorah Magdaros</p>`).replace(/🐉 เรดบอส <small>Elder Dragon Raid<\/small>/, '🌋 ล่า Zorah <small>Magdaros</small>');
-}
 function raidHTML() {
   const C = raidSel(), r = rsOf(C), cy = raidCyc(C), isFeat = raidFeaturedId() === C.id, v = validateDeck(S.deck), fat = C.kind === 'fatalis';
   const tabs = Object.values(RAIDS).map(b => `<button class="mx-rtab ${b.id === C.id ? 'on' : ''}" data-act="raidPick" data-b="${b.id}"><b>${b.icon}</b><span>${esc(b.name)}${raidFeaturedId() === b.id ? ' ⭐' : ''}<small>${esc(b.sub)}</small></span></button>`).join('');
@@ -1918,11 +1906,11 @@ function raidHTML() {
     `ทุกเทิร์นหลังคุณจบเทิร์น ${esc(C.name)} จะโจมตียูนิตฝั่งคุณ (เฟสละ 2-3 ครั้ง) ถ้าไม่มียูนิตจะโจมตีตัวคุณโดยตรง`,
     `การโจมตีมีโอกาสทำให้ยูนิตติด <b>Dragonblight</b> — ATK ลด 25% นาน 2 เทิร์น <b>ฮีลยูนิตเพื่อล้างสถานะ</b>`,
     `ยูนิตธาตุแพ้ทางของเฟสนั้นตีบอสแรงขึ้น ×1.5 และดาเมจนั้นสะสมใน <b>Topple Gauge</b>`,
-    `ทุก 4 เทิร์น (4/8/12) บอสร่าย <b>${C.ultName || 'Escaton Judgment'}</b> แทนการโจมตีปกติ ใส่ดาเมจทุกยูนิตและตัวคุณ`,
+    `ทุก 4 เทิร์น (4/8/12) บอสร่าย <b>Escaton Judgment</b> แทนการโจมตีปกติ ใส่ดาเมจทุกยูนิตและตัวคุณ`,
     `ถ้า Topple Gauge เต็มก่อนท่าถูกร่าย = <b>เบรกสำเร็จ</b> ดาเมจท่าไม้ตายลดลง 80% และบอสล้ม รับดาเมจ ×1.5 ตลอดเทิร์นถัดไป`,
     `ถ้าคุณแพ้ก่อนครบ ${C.turns} เทิร์น จะนับดาเมจที่ทำได้ถึงตอนนั้นเป็นคะแนน · เทิร์นแรกสุดห้ามโจมตีตามกติกาเกม`
   ];
-  const phases = C.phases.map((p, i) => `<div class="mx-rph"><b>${p.icon} เทิร์น ${p.turns}</b><span>${esc(p.name)}${p.enraged ? (fat ? ' · แรงสุด' : ' · บอสโจมตีแรงขึ้น') : ''}</span><em>${fat ? esc(p.weakTxt) : 'แพ้ทาง ' + p.weakTxt}</em><small>${fat ? `⚠ ${esc(C.ults[(i + 1) * 4])} เทิร์น ${(i + 1) * 4}${i === 0 ? ` · Head Break ${fmt(C.headBreak)} ก่อนเทิร์น ${C.headDeadline + 1}` : i === 2 ? ' · ลดลงมากถ้าเบรกหัวทัน' : ''}` : `⚠ ${C.ultName || 'Escaton Judgment'} เทิร์น ${(i + 1) * 4} · เกจเบรก ${fmt(p.topple)}`}</small></div>`).join('');
+  const phases = C.phases.map((p, i) => `<div class="mx-rph"><b>${p.icon} เทิร์น ${p.turns}</b><span>${esc(p.name)}${p.enraged ? (fat ? ' · แรงสุด' : ' · บอสโจมตีแรงขึ้น') : ''}</span><em>${fat ? esc(p.weakTxt) : 'แพ้ทาง ' + p.weakTxt}</em><small>${fat ? `⚠ ${esc(C.ults[(i + 1) * 4])} เทิร์น ${(i + 1) * 4}${i === 0 ? ` · Head Break ${fmt(C.headBreak)} ก่อนเทิร์น ${C.headDeadline + 1}` : i === 2 ? ' · ลดลงมากถ้าเบรกหัวทัน' : ''}` : `⚠ Escaton Judgment เทิร์น ${(i + 1) * 4} · เกจเบรก ${fmt(p.topple)}`}</small></div>`).join('');
   return `<div class="mx-page-h"><h2>🐉 เรดบอส <small>Elder Dragon Raid</small></h2><button class="mx-link" data-act="nav" data-p="lobby">‹ ล็อบบี้</button></div>
     <div class="mx-rtabs">${tabs}</div>
     <section class="mx-panel mx-raidbox">
@@ -1966,7 +1954,7 @@ function raidMakeCard() {
     CARDS[key] = Object.assign({}, base, { k: 'm', ty: 'ED', n: RAID.name, r: 'disaster', cost: 10, atk: RAID.phases[0].strikeDmg, hp: RAID.hp, el: [], token: 1, raidBoss: 1,
       d: RAID.kind === 'fatalis'
         ? 'Raid Boss · มังกรดำแห่งตำนาน · HP 99,999 (ตายไม่ได้ — คะแนน = ดาเมจที่ทำได้) · ไม่มีธาตุแพ้ทาง ดาเมจดิบล้วน · เบรกส่วนหัวก่อนเทิร์น 9 เพื่อลดเพลิงดำและท่าไม้ตายสุดท้าย · ไม่ติดสตั้น/สถานะหยุดเทิร์นทุกชนิด'
-        : 'Raid Boss · จ้าวแห่งธาตุ · HP 99,999 (ตายไม่ได้ — คะแนน = ดาเมจที่ทำได้) · ตีด้วยยูนิตหรือใช้ไอเทมใส่ได้ · ยูนิตธาตุแพ้ทางตีแรง ×1.5 และเติม Topple Gauge · ไม่ติดสตั้น/สถานะหยุดเทิร์นทุกชนิด (ท่าไม้ตายหยุดไม่ได้ ต้องเบรกด้วยเกจ)' });
+        : 'Raid Boss · จ้าวแห่งธาตุ · HP 99,999 (ตายไม่ได้ — คะแนน = ดาเมจที่ทำได้) · ตีด้วยยูนิตหรือใช้ไอเทมใส่ได้ · ยูนิตธาตุแพ้ทางตีแรง ×1.5 และเติม Topple Gauge · ไม่ติดสตั้น/สถานะหยุดเทิร์นทุกชนิด (ท่า Escaton Judgment หยุดไม่ได้ ต้องเบรกด้วยเกจ)' });
     ['alaElements', 'fatTurns', 'fatDmg'].forEach(k => { delete CARDS[key][k]; });   // ตัดพาสซีฟของการ์ดจริงออก
   }
   const cssId = 'mx-' + key + '-css';
@@ -2031,7 +2019,7 @@ function raidTurnStart(g, first) {                          // เรียก�
     return;
   }
   { const B = raidBossUnit(g); if (B) B.atk = P.strikeDmg; }
-  if (T % 4 === 0) raidBanner(`⚠ ${RAID.ultName || 'Escaton Judgment'}!`, 'บอสจะร่ายท่าไม้ตายหลังจบเทิร์นนี้ — ดันเกจ Topple ให้เต็มเพื่อเบรก!');
+  if (T % 4 === 0) raidBanner('⚠ Escaton Judgment!', 'บอสจะร่ายท่าไม้ตายหลังจบเทิร์นนี้ — ดันเกจ Topple ให้เต็มเพื่อเบรก!');
   else if (first || (T - 1) % 4 === 0) raidBanner(`${P.icon} เฟส ${ph + 1}: ${P.name}`, `จุดอ่อน: ${P.weakTxt}${P.enraged ? ' · บอสโจมตีแรงขึ้น!' : ''}`);
 }
 function raidWeak(u, ph) {
@@ -2168,7 +2156,7 @@ async function raidEscaton(g, ph) {
   const B = raidBossUnit(g);
   raidBanner('⚠ ESCATON JUDGMENT', broke ? '💥 BREAK! เบรกท่าสำเร็จ — ดาเมจลด 80%' : 'ท่าไม้ตายของ Alatreon!');
   if (broke) { gfSfx('break'); gfShake(2); gfFlash('#9fe3ff', 600); }
-  try { window.log(RAID.name + ' ร่าย ' + (RAID.ultName || 'Escaton Judgment') + (broke ? ' — ถูกเบรก!' : '')); } catch (e) {}
+  try { window.log('Alatreon ร่าย Escaton Judgment' + (broke ? ' — ถูกเบรก!' : '')); } catch (e) {}
   const apply = () => { if (broke) { R.down = true; R.topples++; } window.dmgPlayer(0, dh); };
   if (B && typeof window.alaBurst === 'function') {
     /* เอฟเฟค + เสียงชุดเดียวกับพาสซีฟระเบิดครบ 5 ธาตุของ Alatreon (alaBurst ใน game.js) */
@@ -2225,7 +2213,7 @@ function raidHud(g) {                                       // HUD อยู่�
   } else {
     html = `<div class="rh-top"><span class="rh-ph">${P.icon} ${P.name}</span><span class="rh-turn">เทิร์น ${T}/${RAID.turns}</span><span class="rh-dmg">💥 ${fmt(raidScore(g))}</span></div>
     <div class="rh-gauge ${R.gauge >= P.topple ? 'full' : ''}"><i style="width:${Math.min(100, R.gauge / P.topple * 100)}%"></i><em>Topple ${fmt(R.gauge)}/${fmt(P.topple)} · แพ้ทาง ${P.weakTxt}</em></div>
-    <div class="rh-bot ${esc ? 'warn' : ''}">${R.down ? '💥 บอสล้ม! รับดาเมจ ×1.5 · ' : ''}${esc ? `⚠ ${RAID.ultName || 'Escaton Judgment'} หลังจบเทิร์นนี้` : `${RAID.ultName || 'Escaton'} ในอีก ${(4 - T % 4) % 4 || 4} เทิร์น`} · เหลือ ${left} เทิร์น</div>`;
+    <div class="rh-bot ${esc ? 'warn' : ''}">${R.down ? '💥 บอสล้ม! รับดาเมจ ×1.5 · ' : ''}${esc ? '⚠ Escaton Judgment หลังจบเทิร์นนี้' : `Escaton ในอีก ${(4 - T % 4) % 4 || 4} เทิร์น`} · เหลือ ${left} เทิร์น</div>`;
   }
   if (el._h !== html) { el.innerHTML = html; el._h = html; }
   el.style.display = 'block';
@@ -2252,11 +2240,11 @@ async function raidFinish(res, g) {                         // สรุปผ�
   const total = Math.round(cy.score), rec = total > (r.best || 0);
   r.single = Math.max(r.single || 0, sc);
   r.runs++; r.last = sc;
-  if (R.completed) S.ach.st[c.surviveKey] = (+S.ach.st[c.surviveKey] || 0) + 1;
+  if (R.completed) S.ach.st[c.surviveKey]++;
   if (fat && R.headBroken) S.ach.st.fatHeadBreaks++;
   if (rec) { r.best = total; r.bestTurns = reached; }     // best = คะแนนสะสมรอบสูงสุด (ใช้กับความสำเร็จ/อันดับ)
   const newTiers = c.tiers.filter(t => total >= t.score && !cy.claimed[t.id]).map(t => Object.assign({}, t, { gems: Math.round((t.gems || 0) * fm), tickets: Math.round((t.tickets || 0) * fm), gold: Math.round((t.gold || 0) * fm) }));
-  newTiers.forEach(t => { cy.claimed[t.id] = true; if (t.card) grantCard(t.card); S.gems += t.gems || 0; S.tickets += t.tickets || 0; S.gold += t.gold || 0; });
+  newTiers.forEach(t => { cy.claimed[t.id] = true; S.gems += t.gems || 0; S.tickets += t.tickets || 0; S.gold += t.gold || 0; });
   const nx = c.tiers.find(x => total < x.score);
   const runGold = Math.min(c.goldCap, Math.round(sc * c.goldPerDmg)); S.gold += runGold;
   save(); try { renderTop(); } catch (e) {}
@@ -2277,7 +2265,7 @@ async function raidFinish(res, g) {                         // สรุปผ�
     <button id="mx-r-page" style="margin-top:6px;background:linear-gradient(#2c5a3a,#1f4a2e);color:#e8e2cf">🐉 หน้าเรดบอส</button>`;
   t.insertAdjacentElement('afterend', el);
   const pb = document.getElementById('mx-r-page');
-  if (pb) pb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; API.show(); if (c === RAID_ZOR) go('zorah'); else { UI.raidBoss = c.id; go('raid'); } };
+  if (pb) pb.onclick = () => { const ov = document.getElementById('ov'); if (ov) ov.style.display = 'none'; UI.raidBoss = c.id; API.show(); go('raid'); };
   const st = await raidSubmit(c), sub = document.getElementById('mx-rsub');
   if (sub) sub.textContent = st === 'ok' ? '✔ อัปเดตอันดับแล้ว' : st === 'skip' ? 'ยังไม่ทำลายสถิติเดิมในอันดับ' : st === 'offline' ? 'ออฟไลน์ — ส่งขึ้นอันดับตอนรอบหน้าที่ออนไลน์' : '⚠ ส่งขึ้นอันดับไม่สำเร็จ (ตรวจกฎ Firestore ของ ' + c.lb + ')';
 }
@@ -2794,7 +2782,7 @@ function renderView(keepScroll) {
   viewEl.innerHTML = `<div class="mx-pg">${PAGES[UI.page]()}</div>`;
   viewEl.scrollTop = y;
   renderNav();
-  if (UI.page === 'raid' || UI.page === 'zorah') raidLoadLB(false, raidSel());
+  if (UI.page === 'raid') raidLoadLB(false, raidSel());
 }
 function go(p) { UI.page = p; closeModal(); renderView(); }
 /* โหมดเต็มจอ: ซ่อนแถบ URL/สถานะของเบราว์เซอร์ (Android Chrome รองรับ · iPhone Safari ไม่รองรับ) */
@@ -3183,8 +3171,7 @@ function modeHTML() {
     <button class="mx-mode" data-act="modeQuest"><b>🗺</b><span><strong>โหมดด่านล่า (Hunt Quests)</strong><small>ผ่านด่าน 1★–5★ สู้บอสประจำด่าน · รับรางวัลผ่านด่านครั้งแรก</small><small class="mx-rw">ผ่านแล้ว ${questDone()}/${QUESTS.length} ด่าน</small></span></button>
     <button class="mx-mode" data-act="modeFriend"><b>👥</b><span><strong>เล่นกับเพื่อน</strong><small>เพิ่มเพื่อนด้วยรหัส · ท้าสู้เด็คเพื่อน (AI คุม) หรือชวนสู้สดผ่านอินเทอร์เน็ต</small><small class="mx-rw">🤖 เด็คเพื่อน ชนะ ${rw(B.friend.win)} · แพ้ ${rw(B.friend.lose)}</small><small class="mx-rw">⚔ PvP สด ชนะ ${rw(B.liveFriend.win)} · แพ้ ${rw(B.liveFriend.lose)}</small><small class="mx-rw">รับรางวัลโหมดเพื่อนได้ ${B.liveFriend.dailyLimit} เกม/วัน</small></span></button>
     <button class="mx-mode" data-act="coopOpen"><b>🌋</b><span><strong>เรดบอสใหญ่ Co-op</strong><small>ร่วมมือกับเพื่อนสู้ Zorah Magdaros · สนามแยกคนละฝั่ง · HP บอสร่วมกัน · รอบ 12 ชั่วโมง</small></span></button>
-    <button class="mx-mode" data-act="nav" data-p="zorah"><b>🌋</b><span><strong>ล่า Zorah Magdaros</strong><small>โหมดยาก เก็บแต้ม รับการ์ด Zorah</small></span></button>
-      <button class="mx-mode" data-act="modeRaid"><b>🐉</b><span><strong>เรดบอส (Elder Dragon Raid)</strong><small>เลือกสู้ Alatreon ราชันย์แห่งธาตุ หรือ Fatalis มังกรดำแห่งตำนาน · 12 เทิร์น · วัดดาเมจรวม · แยกอันดับ</small><small class="mx-rw">สูงสุด: Alatreon ${fmt(S.raid.best)} · Fatalis ${fmt(S.raidFat.best)}</small></span></button>
+    <button class="mx-mode" data-act="modeRaid"><b>🐉</b><span><strong>เรดบอส (Elder Dragon Raid)</strong><small>เลือกสู้ Alatreon ราชันย์แห่งธาตุ หรือ Fatalis มังกรดำแห่งตำนาน · 12 เทิร์น · วัดดาเมจรวม · แยกอันดับ</small><small class="mx-rw">สูงสุด: Alatreon ${fmt(S.raid.best)} · Fatalis ${fmt(S.raidFat.best)}</small></span></button>
     <button class="mx-mode" data-act="modeCnd"><b>🎯</b><span><strong>โหมดท้าทาย (Challenge)</strong><small>จัดเด็คตามเงื่อนไขพิเศษ เช่น ห้าม Disaster · ธาตุบังคับ · ปรับ Cost/ATK</small><small class="mx-rw">ผ่านแล้ว ${cndDone()}/${CNDS.length} เควสต์</small></span></button>
     <button class="mx-mode sbx" data-act="sbxOpen"><b>🧪</b><span><strong>ทดลองการ์ด / เอฟเฟกต์ (Sandbox)</strong><small>เลือกการ์ดอะไรก็ได้ · เลือกคู่ซ้อม/บอส · ดูคอมโบ เสียง อนิเมชัน</small><small class="mx-rw">🛡 แยกจากไอดีหลัก 100% — ไม่มีรางวัล ไม่นับแพ้ชนะ</small></span></button>
     <button class="mx-mode" data-act="modeEndless"><b>♾️</b><span><strong>Endless Draft Hunt</strong><small>เด็คชั่วคราว · เลือกรางวัลทุกชั้น · พักแรมทุก 5 ชั้น · HP ต่อเนื่อง</small><small class="mx-rw">สถิติสูงสุด: ชั้น ${endlessBest()}</small></span></button>`;
@@ -3606,6 +3593,7 @@ function coopCycleKey(){ return String(Math.floor(Date.now()/COOP_CYCLE_MS)); }
 function coopReady(){ return !!(AUTH.user && AUTH.fs && AUTH.db); }
 function coopStop(){ if(COOP.unsub){try{COOP.unsub()}catch(e){} COOP.unsub=null;} COOP.id=''; COOP.role=''; COOP.data=null; }
 function coopRoomRef(id){ return AUTH.fs.doc(AUTH.db,'coopRaids',id); }
+function coopBossHTML(){return `<div class="mx-raidtop" style="margin:8px 0"><div class="mx-show-card">${cardHTML('zor')}</div><div class="mx-raidinfo"><h3>Zorah Magdaros</h3><div class="mx-chips">${chipHTML('👹 Elder Dragon','#d0452f')}${chipHTML('❤ HP ∞','#7a6226'),chipHTML('⏱ 12 เทิร์น','#4f8fd0')}${chipHTML('Magma Core '+fmt(ZOR_CORE),'#a05bd0')}${chipHTML('👥 2 คน','#4f8fd0')}</div></div></div>`;}
 function coopRoomHTML(){
  const d=COOP.data||{}, host=COOP.role==='host', st=d.state||null, status=d.status||'waiting';
  if(status==='waiting'||status==='ready') return `<div class="mx-mh"><h3>🌋 ห้องเรด Zorah Magdaros</h3><button class="mx-x" data-act="coopClose">✕</button></div>
@@ -3614,35 +3602,52 @@ function coopRoomHTML(){
  ${host?'<button class="mx-btn" data-act="coopStart" '+(d.guestUid?'':'disabled')+'>เริ่มเรดบอส</button>':''}
  <p class="mx-dim-t">ห้องหมดอายุเมื่อพ้นรอบ 12 ชั่วโมง · ใช้เด็คของแต่ละคนแยกกัน</p>`;
  if(!st) return '<p>กำลังโหลดข้อมูลเรด…</p>';
- const me=COOP.role==='host'?0:1, side=st.sides[me], other=st.sides[1-me], turn=st.turn===me, core=st.coreHp<=0;
- const unitRows=side.field.map((u,i)=>u?`<div class="mx-frow"><div><b>${esc(CARDS[u.key]?.n||u.key)}</b><small>ATK ${u.atk} · HP ${u.hp}</small></div><div><button class="mx-btn alt" data-act="coopHit" data-slot="${i}" ${turn&&!u.used&&status==='playing'?'':'disabled'}>โจมตี ${core?'บอส (×1.75)':'Magma Core'}</button></div></div>`:'').join('');
- const hand=side.hand.map((k,i)=>{const c=CARDS[k]||{};return `<button class="mx-mode" data-act="coopPlay" data-i="${i}" ${turn&&side.field.some(x=>!x)&&status==='playing'?'':'disabled'}><b>🃏</b><span><strong>${esc(c.n||k)}</strong><small>Cost ${c.cost||1} · ATK ${c.atk||20} · HP ${c.hp||50}</small></span></button>`}).join('');
- return `<div class="mx-mh"><h3>🌋 Zorah Magdaros · Co-op</h3><button class="mx-x" data-act="coopClose">✕</button></div>
- <div style="border:1px solid #9a592c;border-radius:10px;padding:10px;margin:8px 0;background:linear-gradient(120deg,#29170f,#15130e)">
- <b>🐉 HP บอสร่วมกัน</b><div class="mx-code" style="font-size:20px">${fmt(st.bossHp)} / 3000</div><div style="height:9px;background:#090909;border-radius:8px;overflow:hidden"><i style="display:block;width:${Math.max(0,st.bossHp/3000*100)}%;height:100%;background:#d45b2c"></i></div>
- <div style="margin-top:8px"><b>🔥 Magma Core</b> · ${fmt(st.coreHp)} / 1000 ${core?'· <b style="color:#ffd27a">แตกแล้ว! ดาเมจบอสเพิ่ม 75%</b>':''}</div></div>
- <div class="mx-row"><div class="mx-frow" style="flex:1"><b>คุณ</b><span>HP ${side.hp} · ดาเมจ ${fmt(side.score)}</span></div><div class="mx-frow" style="flex:1"><b>${esc(other.name)}</b><span>HP ${other.hp} · ดาเมจ ${fmt(other.score)}</span></div></div>
- <p class="mx-dim-t">${status==='finished'?(st.bossHp<=0?'🏆 ปราบ Zorah Magdaros สำเร็จ!':'เรดสิ้นสุดแล้ว'):turn?'ตาของคุณ — ลงยูนิตแล้วเลือกโจมตี หรือใช้เครื่องยิง':'รออีกฝ่ายเล่นเทิร์นอยู่…'}</p>
- ${status==='playing'?`<div class="mx-frow"><b>สนามของคุณ</b><span>${side.field.filter(Boolean).length}/3 ช่อง</span></div>${unitRows||'<p class="mx-dim-t">ยังไม่มียูนิตในสนาม</p>'}
- <div class="mx-frow"><b>การ์ดบนมือ</b><span>${side.hand.length} ใบ</span></div>${hand}
- <div class="mx-row"><button class="mx-btn alt" data-act="coopCannon" ${turn&&!side.cannon?'':'disabled'}>💥 ปืนใหญ่ (+500)</button><button class="mx-btn alt" data-act="coopRock" ${turn&&!side.rock?'':'disabled'}>🪨 หินถล่ม (+300)</button><button class="mx-btn" data-act="coopEnd" ${turn?'':'disabled'}>จบเทิร์น</button></div>`:''}
- ${status==='finished'&&st.bossHp<=0?`<button class="mx-btn" data-act="coopClaim" ${st.claimed&&st.claimed[AUTH.user.uid]?'disabled':''}>🎁 รับรางวัลเรด</button>`:''}
- <p class="mx-dim-t">รหัสห้อง ${esc(d.code||'')} · รอบ ${esc(d.cycleKey||'')} · บอสโจมตีเมื่อจบเทิร์น</p>`;
+ const me=COOP.role==='host'?0:1, side=st.sides[me], other=st.sides[1-me], core=st.coreHp<=0, turn=st.turn===me&&status==='playing';
+ const bar=(v,m,c)=>`<div style="height:10px;background:#090909;border-radius:8px;overflow:hidden"><i style="display:block;height:100%;width:${Math.max(0,Math.min(100,v/m*100))}%;background:${c}"></i></div>`;
+ const grid='display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0';
+ const field=[0,1,2].map(i=>{const u=side.field[i];return u?`<div>${cardHTML(u.key)}<button class="mx-btn alt" style="width:100%;margin-top:4px" data-act="coopHit" data-slot="${i}" ${turn&&!u.used?'':'disabled'}>⚔ ${u.atk}</button></div>`:'<div style="border:1px dashed #7a6226;border-radius:10px;aspect-ratio:2/3"></div>';}).join('');
+ const free=side.field.some(x=>!x);
+ const hand=side.hand.map((k,i)=>`<div>${cardHTML(k)}<button class="mx-btn" style="width:100%;margin-top:4px" data-act="coopPlay" data-i="${i}" ${turn&&free?'':'disabled'}>ลง</button></div>`).join('');
+ const who=(n,p,on)=>`<div class="mx-panel" style="flex:1;padding:8px;${on?'border-color:#f0cf72':''}"><b>${esc(n)}</b><small style="display:block">❤ ${p.hp} · 💥 ${fmt(p.score)}</small>${bar(p.hp,COOP_HP,'#4caf6a')}</div>`;
+ return `<div class="mx-mh"><h3>🌋 Zorah Magdaros · เทิร์น ${Math.min(st.round,COOP_ROUNDS)}/${COOP_ROUNDS}</h3><button class="mx-x" data-act="coopClose">✕</button></div>
+ <div class="mx-panel" style="background:radial-gradient(circle at 50% 0,#4a1d0c,#15130e);text-align:center">
+  <div style="width:38%;margin:0 auto 8px">${cardHTML('zor')}</div>
+  <b>HP ∞ · ดาเมจรวม ${fmt(other.score+side.score)}</b>
+  <div style="margin-top:6px">🔥 Magma Core ${core?'<b style="color:#ffd27a">แตกแล้ว! ดาเมจ ×1.75</b>':fmt(st.coreHp)+' / '+fmt(ZOR_CORE)}</div>${bar(st.coreHp,ZOR_CORE,'#e0662c')}</div>
+ <div style="display:flex;gap:8px">${who('คุณ',side,turn)}${who(other.name,other,!turn&&status==='playing')}</div>
+ <p class="mx-dim-t">${status==='finished'?'🏁 จบการล่า':turn?'ตาของคุณ':'รออีกฝ่ายเล่น…'} · คะแนนสะสม ${fmt(zorScore().pts)} / ${fmt(ZOR_GOAL)}</p>
+ ${status==='playing'?`<b>สนามของคุณ</b><div style="${grid}">${field}</div><b>การ์ดบนมือ</b><div style="${grid}">${hand}</div>
+ <div class="mx-row"><button class="mx-btn alt" data-act="coopCannon" ${turn&&!side.cannon?'':'disabled'}>💥 ปืนใหญ่ 500</button><button class="mx-btn alt" data-act="coopRock" ${turn&&!side.rock?'':'disabled'}>🪨 หิน 300</button><button class="mx-btn" data-act="coopEnd" ${turn?'':'disabled'}>จบเทิร์น</button></div>`:''}
+ ${status==='finished'&&st.round>COOP_ROUNDS?`<button class="mx-btn" data-act="coopClaim" ${st.claimed&&st.claimed[AUTH.user.uid]?'disabled':''}>🎁 รับ 500 💎 · 3 🎫</button>`:''}
+ <p class="mx-dim-t">รหัสห้อง ${esc(d.code||'')}</p>`;
 }
+
 function coopRefresh(){ if(modalEl&&modalEl.classList.contains('on')&&COOP.id) openModal(coopRoomHTML()); }
 function coopListen(id,role){
- if(COOP.unsub)try{COOP.unsub()}catch(e){} COOP.id=id;COOP.role=role;
+ if(COOP.unsub)try{COOP.unsub()}catch(e){} COOP.id=id;COOP.role=role;openModal(coopRoomHTML());
  COOP.unsub=AUTH.fs.onSnapshot(coopRoomRef(id),snap=>{if(!snap.exists()){toast('ไม่พบห้องเรดนี้');coopStop();return;}COOP.data=snap.data();coopRefresh();},e=>toast('เชื่อมต่อห้อง Co-op ไม่สำเร็จ: '+authErrorText(e)));
 }
-async function coopOpen(){
- if(!coopReady())return toast('กรุณาเข้าสู่ระบบก่อนเล่น Co-op');
- if(!validateDeck(S.deck).ok)return openModal(needDeckHTML());
- openModal(`<div class="mx-mh"><h3>🌋 เรดบอสใหญ่ Co-op</h3><button class="mx-x" data-act="close">✕</button></div><p class="mx-desc">ร่วมมือกันปราบ Zorah Magdaros ผู้เล่นแต่ละคนใช้เด็คและสนามของตัวเอง แต่แชร์ HP บอสและ Magma Core</p><button class="mx-btn" data-act="coopCreate">สร้างห้องใหม่</button><div class="mx-fadd" style="margin-top:12px"><input id="mx-coop-code" maxlength="6" placeholder="รหัสห้อง 6 ตัว" autocapitalize="characters"><button class="mx-btn alt" data-act="coopJoin">เข้าร่วมห้อง</button></div><p class="mx-dim-t">ห้องหนึ่งมี 2 คน · รอบห้อง 12 ชั่วโมง · ปืนใหญ่และหินถล่มใช้ได้อย่างละ 1 ครั้งต่อคน</p>`);
+async function coopOpen(){ go('zorah'); }
+const ZOR_GOAL=30000, COOP_HP=2000, COOP_ROUNDS=12, ZOR_CORE=2000;
+function zorScore(){const key=coopCycleKey();if(!S.zorCo||S.zorCo.key!==key)S.zorCo={key,pts:0,claimed:false};return S.zorCo;}
+function zorClaim(){const z=zorScore();if(z.claimed||z.pts<ZOR_GOAL)return;z.claimed=true;grantCard('zor');save();toast('🌋 ได้รับการ์ด Zorah Magdaros!');renderView();}
+function zorahHTML(){const z=zorScore(),ok=coopReady()&&validateDeck(S.deck).ok,can=z.pts>=ZOR_GOAL&&!z.claimed;
+  return `<div class="mx-page-h"><h2>🌋 เรดบอสใหญ่ <small>Co-op</small></h2><button class="mx-link" data-act="nav" data-p="lobby">‹ ล็อบบี้</button></div>
+  <section class="mx-panel mx-raidbox">${coopBossHTML()}
+    <p class="mx-desc">ต้องเล่นกับเพื่อน 2 คน · ดาเมจที่คุณทำคือคะแนนของคุณ สะสมได้ทุกห้องในรอบ 12 ชม. (แพ้ก็ได้คะแนน)</p>
+    ${presetBarHTML('raid')}
+    <div class="mx-battle-wrap"><button class="mx-battle ${ok?'':'locked'}" data-act="coopCreate"><span>⚔</span> สร้างห้อง</button>
+      <div class="mx-fadd" style="margin-top:12px"><input id="mx-coop-code" maxlength="6" placeholder="รหัสห้อง 6 ตัว" autocapitalize="characters"><button class="mx-btn alt" data-act="coopJoin">เข้าร่วมห้อง</button></div>
+      <div class="mx-deckline ${ok?'ok':'warn'}">${!coopReady()?'⚠ เข้าสู่ระบบก่อนเล่น':ok?'✔ เด็คพร้อม':'⚠ จัดเด็คให้ครบก่อน'}<button class="mx-link" data-act="nav" data-p="deck">จัดเด็ค ›</button></div></div></section>
+  <section class="mx-panel"><h3>🏆 คะแนนสะสมรอบนี้</h3>
+    <p class="mx-desc"><b>${fmt(z.pts)} / ${fmt(ZOR_GOAL)}</b></p><progress max="${ZOR_GOAL}" value="${Math.min(z.pts,ZOR_GOAL)}" style="width:100%"></progress>
+    <p class="mx-desc">รางวัลสูงสุด: การ์ด Zorah Magdaros (รอบละ 1 ใบ)</p>
+    <button class="mx-btn" data-act="zorClaim" ${can?'':'disabled'}>${z.claimed?'รับแล้ว':can?'รับการ์ด Zorah':'คะแนนยังไม่ถึง'}</button></section>`;
 }
 function coopRandCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let x='';for(let i=0;i<6;i++)x+=chars[Math.floor(Math.random()*chars.length)];return x;}
 function coopDeck(){return S.deck.filter(k=>CARDS[k]&&CARDS[k].k==='m'&&!CARDS[k].token).slice();}
 function coopShuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
-function coopSide(name,deck){const d=coopShuffle(deck);return {name,deck:d.slice(5),hand:d.slice(0,5),field:[null,null,null],hp:1200,score:0,cannon:false,rock:false};}
+function coopSide(name,deck){const d=coopShuffle(deck);return {name,deck:d.slice(5),hand:d.slice(0,5),field:[null,null,null],hp:COOP_HP,score:0,cannon:false,rock:false};}
 async function coopCreate(){
  if(!coopReady())return toast('กรุณาเข้าสู่ระบบก่อน');const deck=coopDeck();if(deck.length<10)return toast('เด็คต้องมียูนิตอย่างน้อย 10 ใบ');
  try{const code=coopRandCode(),ref=AUTH.fs.doc(AUTH.fs.collection(AUTH.db,'coopRaids'));const data={code,hostUid:AUTH.user.uid,hostName:liveName(),guestUid:'',guestName:'',status:'waiting',cycleKey:coopCycleKey(),createdAt:Date.now(),hostDeck:deck.slice(),guestDeck:[],rev:0,state:null};await AUTH.fs.setDoc(ref,data);coopListen(ref.id,'host');COOP.data=data;openModal(coopRoomHTML());}catch(e){toast('สร้างห้องไม่ได้: '+authErrorText(e));}
@@ -3655,20 +3660,20 @@ async function coopStart(){
  if(COOP.role!=='host'||!COOP.data?.guestUid)return;
  const hostDeck=(COOP.data.hostDeck||[]).filter(k=>CARDS[k]&&CARDS[k].k==='m'),guestDeck=(COOP.data.guestDeck||[]).filter(k=>CARDS[k]&&CARDS[k].k==='m');
  if(hostDeck.length<10||guestDeck.length<10)return toast('เด็คของผู้เล่นทั้งสองคนต้องมียูนิตอย่างน้อย 10 ใบ');
- const state={bossHp:3000,coreHp:1000,turn:0,round:1,status:'playing',sides:[coopSide(COOP.data.hostName,hostDeck),coopSide(COOP.data.guestName,guestDeck)],claimed:{}};
+ const state={bossDmg:0,coreHp:ZOR_CORE,turn:0,round:1,status:'playing',sides:[coopSide(COOP.data.hostName,hostDeck),coopSide(COOP.data.guestName,guestDeck)],claimed:{}};
  try{await AUTH.fs.runTransaction(AUTH.db,async tx=>{const ref=coopRoomRef(COOP.id),snap=await tx.get(ref);if(!snap.exists()||snap.data().status!=='ready')throw new Error('ห้องยังไม่พร้อม');tx.update(ref,{status:'playing',state,rev:(snap.data().rev||0)+1,turnUid:snap.data().hostUid,updatedAt:Date.now()});});}catch(e){toast('เริ่มเรดไม่ได้: '+(e.message||authErrorText(e)));}
 }
 async function coopMutate(fn){
- if(!COOP.id||COOP.busy)return;COOP.busy=true;
- try{await AUTH.fs.runTransaction(AUTH.db,async tx=>{const ref=coopRoomRef(COOP.id),snap=await tx.get(ref);if(!snap.exists())throw new Error('ไม่พบห้อง');const d=snap.data();if(d.status!=='playing')throw new Error('เรดไม่ได้อยู่ระหว่างเล่น');if(d.cycleKey!==coopCycleKey())throw new Error('ห้องหมดอายุแล้ว เนื่องจากเปลี่ยนรอบ 12 ชั่วโมง');const me=COOP.role==='host'?0:1;if(d.turnUid!==AUTH.user.uid||d.state.turn!==me)throw new Error('ยังไม่ใช่เทิร์นของคุณ');const st=JSON.parse(JSON.stringify(d.state));fn(st,me);const nextUid=st.status==='playing'?(st.turn===0?d.hostUid:d.guestUid):'';tx.update(ref,{state:st,rev:(d.rev||0)+1,turnUid:nextUid,status:st.status,updatedAt:Date.now()});});}
- catch(e){toast(e.message||'บันทึกการเล่นไม่สำเร็จ');}finally{COOP.busy=false;}
+ if(!COOP.id||COOP.busy)return;COOP.busy=true;let done=false;
+ try{await AUTH.fs.runTransaction(AUTH.db,async tx=>{const ref=coopRoomRef(COOP.id),snap=await tx.get(ref);if(!snap.exists())throw new Error('ไม่พบห้อง');const d=snap.data();if(d.status!=='playing')throw new Error('เรดไม่ได้อยู่ระหว่างเล่น');if(d.cycleKey!==coopCycleKey())throw new Error('ห้องหมดอายุแล้ว เนื่องจากเปลี่ยนรอบ 12 ชั่วโมง');const me=COOP.role==='host'?0:1;if(d.turnUid!==AUTH.user.uid||d.state.turn!==me)throw new Error('ยังไม่ใช่เทิร์นของคุณ');const st=JSON.parse(JSON.stringify(d.state));fn(st,me);const nextUid=st.status==='playing'?(st.turn===0?d.hostUid:d.guestUid):'';tx.update(ref,{state:st,rev:(d.rev||0)+1,turnUid:nextUid,status:st.status,updatedAt:Date.now()});});done=true;}
+ catch(e){toast(e.message||'บันทึกการเล่นไม่สำเร็จ');}finally{COOP.busy=false;}return done;
 }
 async function coopPlay(i){await coopMutate((st,me)=>{const side=st.sides[me],key=side.hand[+i],c=CARDS[key];if(!c||c.k!=='m'||!side.field.some(x=>!x))throw new Error('ลงการ์ดไม่ได้');const slot=side.field.findIndex(x=>!x);side.hand.splice(+i,1);side.field[slot]={key,atk:Math.max(1,+c.atk||20),hp:Math.max(1,+c.hp||50),used:false};if(side.deck.length)side.hand.push(side.deck.pop());});}
-async function coopHit(i){await coopMutate((st,me)=>{const u=st.sides[me].field[+i];if(!u||u.used)throw new Error('ยูนิตนี้โจมตีไปแล้ว');u.used=true;const dmg=Math.max(1,u.atk);if(st.coreHp>0)st.coreHp=Math.max(0,st.coreHp-dmg);else{const dealt=Math.round(dmg*1.75);st.bossHp=Math.max(0,st.bossHp-dealt);st.sides[me].score+=dealt;}if(st.bossHp<=0)st.status='finished';});}
-async function coopSpecial(kind){await coopMutate((st,me)=>{const side=st.sides[me];if(kind==='cannon'){if(side.cannon)throw new Error('ใช้ปืนใหญ่ไปแล้ว');side.cannon=true;}else{if(side.rock)throw new Error('ใช้หินถล่มไปแล้ว');side.rock=true;}const dmg=kind==='cannon'?500:300;if(st.coreHp>0)st.coreHp=Math.max(0,st.coreHp-dmg);else{const dealt=Math.round(dmg*1.75);st.bossHp=Math.max(0,st.bossHp-dealt);side.score+=dealt;}if(st.bossHp<=0)st.status='finished';});}
-async function coopEnd(){await coopMutate((st,me)=>{const side=st.sides[me],bossDmg=65+Math.floor(st.round/3)*20;side.hp=Math.max(0,side.hp-bossDmg);side.field.forEach(u=>{if(u)u.used=false;});if(side.hp<=0)st.status='finished';else{st.turn=1-me;if(st.turn===0)st.round++;}});}
+async function coopHit(i){let got=0;const ok=await coopMutate((st,me)=>{const u=st.sides[me].field[+i];if(!u||u.used)throw new Error('ยูนิตนี้โจมตีไปแล้ว');u.used=true;const dmg=Math.max(1,u.atk),before=0;if(st.coreHp>0){got=Math.min(dmg,st.coreHp);st.coreHp-=got;}else got=Math.round(dmg*1.75);st.sides[me].score+=got;});if(ok){zorScore().pts+=got;save();}}
+async function coopSpecial(kind){let got=0;const ok=await coopMutate((st,me)=>{const side=st.sides[me];if(kind==='cannon'){if(side.cannon)throw new Error('ใช้ปืนใหญ่ไปแล้ว');side.cannon=true;}else{if(side.rock)throw new Error('ใช้หินถล่มไปแล้ว');side.rock=true;}const dmg=kind==='cannon'?500:300;if(st.coreHp>0){got=Math.min(dmg,st.coreHp);st.coreHp-=got;}else got=Math.round(dmg*1.75);side.score+=got;});if(ok){zorScore().pts+=got;save();}}
+async function coopEnd(){await coopMutate((st,me)=>{const side=st.sides[me],bossDmg=110+Math.floor(st.round/3)*20;side.hp=Math.max(0,side.hp-bossDmg);side.field.forEach(u=>{if(u)u.used=false;});if(side.hp<=0)st.status='finished';else{st.turn=1-me;if(st.turn===0&&++st.round>COOP_ROUNDS)st.status='finished';}});}
 async function coopClaim(){
- const state=COOP.data?.state,uid=AUTH.user.uid;if(!state||state.bossHp>0||state.status!=='finished')return;if(state.claimed?.[uid])return toast('รับรางวัลไปแล้ว');
+ const state=COOP.data?.state,uid=AUTH.user.uid;if(!state||state.round<=COOP_ROUNDS||state.status!=='finished')return;if(state.claimed?.[uid])return toast('รับรางวัลไปแล้ว');
  try{await AUTH.fs.runTransaction(AUTH.db,async tx=>{const ref=coopRoomRef(COOP.id),snap=await tx.get(ref);if(!snap.exists())throw new Error('ไม่พบห้อง');const d=snap.data(),st=JSON.parse(JSON.stringify(d.state));if(st.claimed?.[uid])throw new Error('รับรางวัลไปแล้ว');st.claimed=st.claimed||{};st.claimed[uid]=true;tx.update(ref,{state:st,rev:(d.rev||0)+1});});
  S.gems=(+S.gems||0)+500;S.tickets=(+S.tickets||0)+3;save();toast('รับ 500 💎 · 3 🎫 แล้ว');coopRefresh();}
  catch(e){toast(e.message||'รับรางวัลไม่สำเร็จ');}
@@ -3724,7 +3729,8 @@ function act(a, d, el) {
     case 'modeRaid': closeModal(); go('raid'); break;
     case 'raidStart': startRaid(); break;
     case 'raidLB': raidLoadLB(true, raidSel()); break;
-    case 'raidPick': if (RAIDS[d.b]) { UI.raidBoss = d.b; renderView(true); } break;
+    case 'zorClaim': zorClaim(); break;
+      case 'raidPick': if (RAIDS[d.b]) { UI.raidBoss = d.b; renderView(true); } break;
     case 'questPick': { const id = +d.id; if (!questUnlocked(id)) toast('ผ่านด่านก่อนหน้าก่อนจึงจะปลดล็อก'); else openModal(questDetailHTML(id)); break; }
     case 'questStart': startQuest(+d.id); break;
     case 'modeFriend': openModal(friendsHTML()); break;
