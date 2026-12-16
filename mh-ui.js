@@ -4021,6 +4021,20 @@ const CSS = `
 .mx-show-glow{position:absolute;top:8%;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,var(--rc) 0,transparent 68%);opacity:.32;animation:mxglow 3.2s ease-in-out infinite alternate}
 @keyframes mxglow{to{transform:scale(1.15);opacity:.5}}
 .mx-show-card{position:relative;width:min(46vw,190px);filter:drop-shadow(0 8px 18px #000c);animation:mxfloat 4s ease-in-out infinite;cursor:pointer}
+/* Safi'jiiva: จัดตัวเลข ATK/HP ให้อยู่กึ่งกลางวงรีบนภาพการ์ดในหน้า Co-op */
+#mhx .mx-show-card .card.art-saf .pl,
+#mhx .mx-show-card .card.art-saf .pr {
+  top: 85.5% !important;
+  height: 6.0% !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  box-sizing: border-box !important;
+  padding: 0 2px !important;
+  line-height: 1 !important;
+  font-size: clamp(12px, 3.8vw, 17px) !important;
+  white-space: nowrap !important;
+}
 #mhx .mx-show-card .card{font-size:calc(min(46vw,190px)*.13)}
 #mhx .mx-show-card .card.art .pl,#mhx .mx-show-card .card.art .pr{font-size:calc(min(46vw,190px)*.12)}
 @keyframes mxfloat{50%{transform:translateY(-7px)}}
